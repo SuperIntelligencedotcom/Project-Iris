@@ -94,7 +94,7 @@ async function nextFreeSlot(doctorId, after = new Date(), horizonDays = 21, avoi
       if (slot <= from) continue;
       if (taken.has(slot.getTime())) continue;
       // On the same day as a declined slot, skip the part of the day they
-      // already turned down — "I am at work in the morning" stays true at 09:30.
+      // already turned down"I am at work in the morning" stays true at 09:30.
       if (avoidDaypart && d === 0 && daypart(slot) === avoidDaypart) continue;
       return slot;
     }
@@ -123,7 +123,7 @@ const full = (id) => CallRequest.findByPk(id, { include: WITH_PEOPLE });
 // ─── Clinician: offer a call ──────────────────────────────────────────────────
 
 /**
- * POST /calls — clinician offers a call.
+ * POST /calls, clinician offers a call.
  * `proposedAt` is optional; left out, the system picks their next free slot.
  */
 router.post('/', auth, requireClinician, async (req, res) => {
@@ -163,7 +163,7 @@ router.post('/', auth, requireClinician, async (req, res) => {
 
 // ─── Both sides: list ─────────────────────────────────────────────────────────
 
-/** GET /calls/mine — a patient's offers, or a clinician's outstanding ones. */
+/** GET /calls/mine, a patient's offers, or a clinician's outstanding ones. */
 router.get('/mine', auth, async (req, res) => {
   try {
     const where = req.user.role === 'patient'
@@ -184,7 +184,7 @@ router.get('/mine', auth, async (req, res) => {
 
 // ─── Patient: accept ──────────────────────────────────────────────────────────
 
-/** PATCH /calls/:id/accept — the patient takes the offered time. */
+/** PATCH /calls/:id/accept, the patient takes the offered time. */
 router.patch('/:id/accept', auth, requirePatient, async (req, res) => {
   try {
     const call = await CallRequest.findByPk(req.params.id);
@@ -247,7 +247,7 @@ router.patch('/:id/decline', auth, requirePatient, async (req, res) => {
     const { reason } = req.body;
     await call.update({ status: 'declined', declineReason: reason || null, respondedAt: new Date() });
 
-    // Exhausted the automatic attempts — hand it back to the clinician.
+    // Exhausted the automatic attempts, hand it back to the clinician.
     if (call.attempt >= MAX_ATTEMPTS) {
       emit('call:declined-final', { callId: call.id, patientId: call.patientId, doctorId: call.doctorId },
         { toUser: call.doctorId, toClinicians: true });
@@ -298,7 +298,7 @@ router.patch('/:id/decline', auth, requirePatient, async (req, res) => {
 
 // ─── Clinician: withdraw ──────────────────────────────────────────────────────
 
-/** PATCH /calls/:id/cancel — the clinician withdraws an offer. */
+/** PATCH /calls/:id/cancel, the clinician withdraws an offer. */
 router.patch('/:id/cancel', auth, requireClinician, async (req, res) => {
   try {
     const call = await CallRequest.findByPk(req.params.id);

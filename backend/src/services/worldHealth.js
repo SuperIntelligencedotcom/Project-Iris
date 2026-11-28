@@ -4,7 +4,7 @@
  * A fever in a dengue surge is not the same clinical object as a fever on a
  * quiet week, and a doctor's queue should know the difference. This service
  * keeps a small, continuously refreshed picture of what is actually
- * circulating — outbreaks, seasonal surges, regional alerts — and hands it to
+ * circulating, outbreaks, seasonal surges, regional alerts, and hands it to
  * the priority engine.
  *
  * Two sources, in order of preference:
@@ -28,7 +28,7 @@ let cache = [];
 
 // ─── Baseline seasonality ─────────────────────────────────────────────────────
 // Month-indexed (0 = January). Weight is the bump a matching complaint gets,
-// out of a 0–30 band. These are the patterns that drive most of the volume in
+// out of a 0 to 30 band. These are the patterns that drive most of the volume in
 // the regions this platform serves.
 const BASELINE = [
   { condition: 'Malaria',                 region: 'sub-saharan africa', months: [3,4,5,6,7,8,9,10], weight: 22, trend: 'surging',
@@ -170,7 +170,7 @@ function getSignals() {
 
 /**
  * Which current signals a complaint matches, and by how much.
- * Region is matched loosely — a signal scoped to 'global' always applies.
+ * Region is matched loosely, a signal scoped to 'global' always applies.
  */
 function matchSignals(text, region = '') {
   const t = (text || '').toLowerCase();
@@ -180,7 +180,7 @@ function matchSignals(text, region = '') {
   return getSignals()
     .map((sig) => {
       const terms = (sig.keywords || '').split(',').map((k) => k.trim()).filter(Boolean);
-      // Same negation rule as the red flags — "no fever" is not a fever.
+      // Same negation rule as the red flags"no fever" is not a fever.
       const hits = terms.filter((term) => term.length > 2 && mentionsAffirmatively(t, term));
       if (!hits.length) return null;
 

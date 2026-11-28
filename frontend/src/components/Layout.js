@@ -43,7 +43,7 @@ export default function Layout({ children, title, back }) {
 
   const isDoctor = ['doctor', 'nurse', 'health_worker'].includes(user?.role);
   const isAdmin = user?.role === 'admin';
-  // The admin was being shown the patient menu — "My medicines" and all.
+  // The admin was being shown the patient menu"My medicines" and all.
   const nav = isAdmin ? ADMIN_NAV : isDoctor ? DOCTOR_NAV : PATIENT_NAV;
 
   const handleLogout = () => {
@@ -93,7 +93,7 @@ export default function Layout({ children, title, back }) {
           <NavItems />
         </nav>
 
-        {/* Sign out — always at bottom, clearly labelled */}
+        {/* Sign out, always at bottom, clearly labelled */}
         <button style={styles.signOutBtn} onClick={handleLogout}>
           <LogOut size={16} strokeWidth={1.8} />
           <span>Sign out</span>
@@ -132,7 +132,7 @@ export default function Layout({ children, title, back }) {
         {/* Top bar */}
         <header style={styles.topBar}>
           <div style={styles.topLeft}>
-            {/* Hamburger — mobile only */}
+            {/* Hamburger, mobile only */}
             <button className="bottomnav-mobile" style={styles.hamburger} onClick={() => setMobileMenuOpen(true)}>
               <Menu size={22} />
             </button>
@@ -159,7 +159,7 @@ export default function Layout({ children, title, back }) {
         {/* Page content */}
         <main style={styles.content}>{children}</main>
 
-        {/* ── Bottom nav — mobile only ──────────────────────────────────── */}
+        {/* ── Bottom nav, mobile only ──────────────────────────────────── */}
         <nav className="bottomnav-mobile" style={styles.bottomNav}>
           {nav.slice(0, 5).map((item) => {
             const Icon = item.icon;

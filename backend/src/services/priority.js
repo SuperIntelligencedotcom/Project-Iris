@@ -6,15 +6,15 @@
  * top. Every point added carries a human-readable reason, because a clinician
  * will not trust a ranking they cannot interrogate.
  *
- * Score is 0–100. The inputs, in rough order of weight:
+ * Score is 0 to 100. The inputs, in rough order of weight:
  *
- *   red flags        0–45  explicit emergency language in the complaint
- *   agent triage     0–20  what the Iris agent concluded
- *   vitals           0–20  most recent readings outside safe range
- *   world signals    0–30  what is circulating right now (worldHealth.js)
- *   vulnerability    0–14  age, pregnancy, comorbidities, allergies
- *   waiting          0–10  how long they have been unanswered
- *   escalation       0–8   the agent gave up rather than resolved it
+ *   red flags        0 to 45  explicit emergency language in the complaint
+ *   agent triage     0 to 20  what the Iris agent concluded
+ *   vitals           0 to 20  most recent readings outside safe range
+ *   world signals    0 to 30  what is circulating right now (worldHealth.js)
+ *   vulnerability    0 to 14  age, pregnancy, comorbidities, allergies
+ *   waiting          0 to 10  how long they have been unanswered
+ *   escalation       0 to 8   the agent gave up rather than resolved it
  */
 
 const { Vital, PatientProfile } = require('../models');
@@ -53,7 +53,7 @@ function scoreVitals(vitals) {
   let points = 0;
   const reasons = [];
 
-  // One reading per kind — the most recent.
+  // One reading per kind, the most recent.
   const latest = {};
   (vitals || []).forEach((v) => {
     if (!latest[v.kind] || new Date(v.recordedAt) > new Date(latest[v.kind].recordedAt)) latest[v.kind] = v;
@@ -94,7 +94,7 @@ function scoreVulnerability(profile, complaint) {
     else if (age >= 60)        { points += 4; reasons.push({ kind: 'vulnerability', label: `Age ${age}`, points: 4 }); }
   }
 
-  // Comorbidity load — each named chronic condition raises the floor.
+  // Comorbidity load, each named chronic condition raises the floor.
   const conditions = (profile.existingConditions || '').toLowerCase();
   const CHRONIC = ['diabet', 'hypertens', 'hiv', 'asthma', 'copd', 'sickle', 'kidney', 'heart failure', 'cancer', 'epilep', 'tubercul'];
   const hits = CHRONIC.filter((k) => conditions.includes(k));
@@ -154,7 +154,7 @@ async function scoreCareRequest(careRequest) {
   const vits   = scoreVitals(vitals);
   const vuln   = scoreVulnerability(profile, text);
   // A case the agent closed is not waiting on a clinician, so it earns no
-  // queue-age priority — otherwise old resolved cases drift up the list.
+  // queue-age priority, otherwise old resolved cases drift up the list.
   const open = ['agent_active', 'awaiting_doctor', 'doctor_assigned'].includes(careRequest.status);
   const wait   = open ? scoreWaiting(careRequest.createdAt) : { points: 0, reasons: [] };
 
@@ -169,7 +169,7 @@ async function scoreCareRequest(careRequest) {
   const worldPoints = Math.min(30, matches.reduce((sum, m) => sum + m.points, 0));
   const worldReasons = matches.slice(0, 2).map((m) => ({
     kind: 'world',
-    label: `${m.condition} ${m.trend} — matches "${m.matched.slice(0, 2).join(', ')}"`,
+    label: `${m.condition} ${m.trend}, matches "${m.matched.slice(0, 2).join(', ')}"`,
     points: Math.round(m.points),
   }));
 
@@ -179,8 +179,7 @@ async function scoreCareRequest(careRequest) {
     : [];
 
   const score = Math.max(0, Math.min(100, Math.round(
-    flags.points + vits.points + vuln.points + wait.points + triagePoints + worldPoints + escalationPoints,
-  )));
+    flags.points + vits.points + vuln.points + wait.points + triagePoints + worldPoints + escalationPoints)));
 
   return {
     score,

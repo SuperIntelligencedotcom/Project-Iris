@@ -130,7 +130,7 @@ function Kpi({ Icon, label, value, change, prefix = '', loading }) {
         <span style={st.kpiLabel}>{label}</span>
       </div>
       <div style={st.kpiValue}>
-        {loading ? '—' : `${prefix}${(value ?? 0).toLocaleString()}`}
+        {loading ? '' : `${prefix}${(value ?? 0).toLocaleString()}`}
       </div>
       {!loading && change !== undefined && change !== null && (
         // No red or green available, so the direction is stated in words.

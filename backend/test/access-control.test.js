@@ -281,8 +281,7 @@ test('declining is answered automatically with a different time', async () => {
   assert.notEqual(
     new Date(next.proposedAt).getTime(),
     new Date(res.body.call.proposedAt).getTime(),
-    'the new time must actually differ from the one declined',
-  );
+    'the new time must actually differ from the one declined');
   assert.match(res.body.message, /\d/, 'the patient is told the new time in words');
   ids.call2 = next.id;
 });
@@ -393,7 +392,7 @@ test('each re-proposal lands in a genuinely different part of the week', async (
   for (let i = 1; i < times.length; i++) {
     const gapHours = (times[i] - times[i - 1]) / 36e5;
     assert.ok(gapHours >= 4,
-      `offer ${i + 1} is only ${gapHours.toFixed(1)}h after the one declined — not a real alternative`);
+      `offer ${i + 1} is only ${gapHours.toFixed(1)}h after the one declined, not a real alternative`);
     const sameDay = times[i].toDateString() === times[i - 1].toDateString();
     const samePart = daypartOf(times[i]) === daypartOf(times[i - 1]);
     assert.ok(!(sameDay && samePart),
@@ -402,7 +401,7 @@ test('each re-proposal lands in a genuinely different part of the week', async (
 
   // And every offer is still inside the clinician's published hours.
   times.forEach((t) => {
-    assert.ok(t.getHours() >= 9 && t.getHours() < 17, `${t.toISOString()} is outside 09:00–17:00`);
+    assert.ok(t.getHours() >= 9 && t.getHours() < 17, `${t.toISOString()} is outside 09:00 to 17:00`);
     assert.ok(![0, 6].includes(t.getDay()), `${t.toISOString()} falls at a weekend`);
   });
 });
@@ -412,7 +411,7 @@ function daypartOf(d) {
   return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
 }
 
-/** The next Mon–Fri at a given time, at least a day out. */
+/** The next Mon, Fri at a given time, at least a day out. */
 function nextWeekday(hour, minute) {
   const d = new Date(Date.now() + 864e5);
   d.setHours(hour, minute, 0, 0);

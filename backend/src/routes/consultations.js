@@ -86,7 +86,7 @@ router.patch('/:id', auth, async (req, res) => {
   }
 });
 
-// POST /consultations/:id/upload — file/image sharing in consult
+// POST /consultations/:id/upload, file/image sharing in consult
 router.post('/:id/upload', auth, upload.single('file'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'No file' });

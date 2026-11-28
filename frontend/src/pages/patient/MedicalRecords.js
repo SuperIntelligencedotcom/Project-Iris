@@ -85,7 +85,7 @@ export default function MedicalRecords() {
                         return (
                           <div key={rx.id} style={s.rxBlock}>
                             {meds.map((m, i) => (
-                              <div key={i} style={s.rxMed}>{m.name} — {m.dose}, {m.frequency}, {m.duration}</div>
+                              <div key={i} style={s.rxMed}>{m.name}, {m.dose}, {m.frequency}, {m.duration}</div>
                             ))}
                             <button style={s.downloadBtn} onClick={() => downloadPrescriptionPDF(rx, c.doctor, { name: user?.name, phone: user?.phone })}>
                               <Download size={13} /> Download PDF
@@ -120,7 +120,7 @@ export default function MedicalRecords() {
             action={() => document.getElementById('test-upload').click()}
             actionLabel={uploading ? 'Uploading...' : '+ Upload result'}
           />
-          <input id="test-upload" type="file" accept="image/*,.pdf,.doc,.docx" style={{ display: 'none' }} onChange={uploadTestResult} />
+          <input id="test-upload" type="file" accept="image/*.pdf.doc.docx" style={{ display: 'none' }} onChange={uploadTestResult} />
 
           {records.testResults.length === 0 ? (
             <div style={s.uploadArea} onClick={() => document.getElementById('test-upload').click()}>

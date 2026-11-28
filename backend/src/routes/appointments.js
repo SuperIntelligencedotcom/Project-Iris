@@ -8,7 +8,7 @@ const { auth, requireClinician } = require('../middleware/auth');
 // GET /appointments/slots/:doctorId?date=YYYY-MM-DD
 // Available slots for a clinician on a given date.
 // Clinician-only: a patient never picks a slot, so a patient never needs to
-// see one — and a patient enumerating a doctor's diary was leaking the
+// see one, and a patient enumerating a doctor's diary was leaking the
 // doctor's whereabouts for no benefit.
 router.get('/slots/:doctorId', auth, requireClinician, async (req, res) => {
   try {
@@ -61,7 +61,7 @@ router.get('/slots/:doctorId', auth, requireClinician, async (req, res) => {
   }
 });
 
-// GET /appointments — list for current user
+// GET /appointments, list for current user
 router.get('/', auth, async (req, res) => {
   try {
     const where = req.user.role === 'patient'
@@ -83,7 +83,7 @@ router.get('/', auth, async (req, res) => {
 });
 
 /**
- * POST /appointments — a clinician schedules a consultation.
+ * POST /appointments, a clinician schedules a consultation.
  *
  * Patients do not book here. A patient's route to a call is: leave a
  * complaint, let the Iris agent work it, and accept the offer a clinician
@@ -98,7 +98,7 @@ router.post('/', auth, requireClinician, async (req, res) => {
     if (!patientId) return res.status(400).json({ error: 'patientId required' });
     if (!doctorId) return res.status(400).json({ error: 'doctorId required' });
 
-    // Lock check — ensure slot not already taken
+    // Lock check, ensure slot not already taken
     const conflict = await Appointment.findOne({
       where: {
         doctorId,
@@ -147,7 +147,7 @@ router.post('/', auth, requireClinician, async (req, res) => {
   }
 });
 
-// PATCH /appointments/:id — update status (confirm, cancel, reschedule)
+// PATCH /appointments/:id, update status (confirm, cancel, reschedule)
 router.patch('/:id', auth, async (req, res) => {
   try {
     const { status, scheduledAt, cancellationNote } = req.body;
@@ -163,7 +163,7 @@ router.patch('/:id', auth, async (req, res) => {
     if (req.user.role === 'patient') {
       const allowed = !status || status === 'cancelled';
       if (!allowed || scheduledAt) {
-        return res.status(403).json({ error: 'Ask your doctor to change the time — they will send you a new call offer.' });
+        return res.status(403).json({ error: 'Ask your doctor to change the time, they will send you a new call offer.' });
       }
     }
 

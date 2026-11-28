@@ -41,7 +41,7 @@ export function SectionHeader({ title, action, actionLabel, icon: Icon }) {
 }
 
 /**
- * Badge — monochrome. With no colour to lean on, meaning comes from fill:
+ * Badge, monochrome. With no colour to lean on, meaning comes from fill:
  *   solid black  = happening now / needs you
  *   outlined     = scheduled, nothing to do yet
  *   soft grey    = finished or inactive
@@ -78,7 +78,7 @@ export function Badge({ label, color, tone }) {
   );
 }
 
-/** A live indicator — a breathing dot, since we have no red to signal with. */
+/** A live indicator, a breathing dot, since we have no red to signal with. */
 export function LiveDot({ dark }) {
   return (
     <span style={{
@@ -95,7 +95,7 @@ export function Field({ label, value, children }) {
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{ fontSize: 11, fontWeight: 700, color: c.faint, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>{label}</div>
-      {children || <div style={{ fontSize: 14, color: value ? c.body : grey[300], fontWeight: 500, lineHeight: 1.5 }}>{value || '—'}</div>}
+      {children || <div style={{ fontSize: 14, color: value ? c.body : grey[300], fontWeight: 500, lineHeight: 1.5 }}>{value || ''}</div>}
     </div>
   );
 }
@@ -183,7 +183,7 @@ export function Select({ label, value, onChange, options, required }) {
   );
 }
 
-/** Empty state — one line of plain language and one obvious thing to do. */
+/** Empty state, one line of plain language and one obvious thing to do. */
 export function EmptyState({ icon: Icon, message, action, actionLabel }) {
   return (
     <div style={{ textAlign: 'center', padding: '34px 16px' }}>

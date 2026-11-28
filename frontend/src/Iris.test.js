@@ -10,7 +10,7 @@ import { createListener, pickVoice, speechRecognitionSupported } from './service
  * Render smoke tests for the Iris surfaces.
  *
  * These run in jsdom, which has neither speech synthesis nor speech
- * recognition — which is the point. Every one of these screens has to render
+ * recognition, which is the point. Every one of these screens has to render
  * and stay usable on a browser with no voice support at all, because a good
  * share of the people using this are on one.
  */
@@ -30,8 +30,8 @@ test('the landing page leads with the product claim, not a booking form', () => 
   expect(screen.getAllByText(/care that starts with/i).length).toBeGreaterThan(0);
   expect(screen.getAllByText(/an answer/i).length).toBeGreaterThan(0);
   // Nothing on the page ACTS as an invitation to browse clinicians or book a
-  // slot. The words "choose a doctor" do appear — in the ad's opening frame,
-  // where the old way is shown being struck out — so this checks the
+  // slot. The words "choose a doctor" do appear, in the ad's opening frame,
+  // where the old way is shown being struck out, so this checks the
   // controls rather than the prose.
   const actions = screen.getAllByRole('button').map((b) => b.textContent.toLowerCase());
   expect(actions.some((a) => /choose a doctor|pick a doctor|browse doctors/.test(a))).toBe(false);
@@ -77,7 +77,7 @@ test('the typing box does not submit on a stray Enter with shift held', () => {
   const box = screen.getByPlaceholderText(/write as much as you like/i);
   fireEvent.change(box, { target: { value: 'half a thought' } });
   fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
-  // Still there — a shift+enter is a new line, not a send.
+  // Still there, a shift+enter is a new line, not a send.
   expect(box).toHaveValue('half a thought');
 });
 

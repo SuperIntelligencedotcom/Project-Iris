@@ -10,7 +10,7 @@ const priority = require('../services/priority');
 const { emit } = require('../utils/socket');
 
 /**
- * Care requests — the patient's only way in.
+ * Care requests, the patient's only way in.
  *
  * A patient cannot browse doctors and cannot book a slot. They describe the
  * problem, the Iris agent works it, and a doctor becomes involved only if the
@@ -22,7 +22,7 @@ const PATIENT_FIELDS = ['id', 'name', 'phone', 'email', 'profilePhoto', 'languag
 
 // ─── Patient side ─────────────────────────────────────────────────────────────
 
-/** POST /care-requests — leave a complaint. This is the front door. */
+/** POST /care-requests, leave a complaint. This is the front door. */
 router.post('/', auth, requirePatient, async (req, res) => {
   try {
     const { complaint } = req.body;
@@ -38,7 +38,7 @@ router.post('/', auth, requirePatient, async (req, res) => {
       status: 'agent_active',
     });
 
-    // Score immediately — an emergency in the first sentence should not wait
+    // Score immediately, an emergency in the first sentence should not wait
     // for the conversation to finish before it shows up in a queue.
     await priority.rescore(cr);
     res.status(201).json(cr);
@@ -48,9 +48,9 @@ router.post('/', auth, requirePatient, async (req, res) => {
 });
 
 /**
- * PATCH /care-requests/:id — the patient's own request only.
+ * PATCH /care-requests/:id, the patient's own request only.
  * Carries the agent conversation and its outcome. The client may say what the
- * agent concluded; it may never set a priority — that is computed here.
+ * agent concluded; it may never set a priority, that is computed here.
  */
 router.patch('/:id', auth, async (req, res) => {
   try {
@@ -61,11 +61,18 @@ router.patch('/:id', auth, async (req, res) => {
     const {
       conversation, agentAdvice, agentSummary, chiefComplaint,
       triageLevel, resolve, escalate, escalationReason, patientFeedback,
+      adviceIds, adviceEvidence, rulingOut, agentCategory,
     } = req.body;
 
     const updates = {};
     if (Array.isArray(conversation)) updates.conversation = conversation;
     if (agentAdvice   !== undefined) updates.agentAdvice = agentAdvice;
+    // The advice given, and what it was based on. Recorded so a later visit
+    // can avoid repeating it, and so the doctor sees what was already said.
+    if (Array.isArray(adviceIds))      updates.adviceIds = adviceIds.slice(0, 20);
+    if (Array.isArray(adviceEvidence)) updates.adviceEvidence = adviceEvidence.slice(0, 20);
+    if (Array.isArray(rulingOut))      updates.rulingOut = rulingOut.slice(0, 12);
+    if (agentCategory)                 updates.agentCategory = String(agentCategory).slice(0, 60);
     if (agentSummary  !== undefined) updates.agentSummary = agentSummary;
     if (chiefComplaint)              updates.chiefComplaint = String(chiefComplaint).slice(0, 160);
     if (['routine', 'urgent', 'emergency'].includes(triageLevel)) updates.triageLevel = triageLevel;
@@ -100,7 +107,7 @@ router.patch('/:id', auth, async (req, res) => {
   }
 });
 
-/** GET /care-requests/mine — a patient's own history of complaints. */
+/** GET /care-requests/mine, a patient's own history of complaints. */
 router.get('/mine', auth, requirePatient, async (req, res) => {
   try {
     const rows = await CareRequest.findAll({
@@ -117,7 +124,7 @@ router.get('/mine', auth, requirePatient, async (req, res) => {
 // ─── Clinician side ───────────────────────────────────────────────────────────
 
 /**
- * GET /care-requests/queue — the prioritised work list.
+ * GET /care-requests/queue, the prioritised work list.
  *
  * Highest need first, always. Supports ?q= free-text search across the
  * complaint and the patient's name, ?band=critical|high|medium|low and
@@ -168,7 +175,7 @@ router.get('/queue', auth, requireClinician, async (req, res) => {
 });
 
 /**
- * GET /care-requests/:id/brief — everything a doctor needs before the call.
+ * GET /care-requests/:id/brief, everything a doctor needs before the call.
  * The agent transcript, the priority reasoning, and the full medical history
  * in one response, so the pre-call screen is a single request.
  */
@@ -207,7 +214,7 @@ router.get('/:id/brief', auth, requireClinician, async (req, res) => {
   }
 });
 
-/** POST /care-requests/:id/claim — a clinician takes ownership. */
+/** POST /care-requests/:id/claim, a clinician takes ownership. */
 router.post('/:id/claim', auth, requireClinician, async (req, res) => {
   try {
     const cr = await CareRequest.findByPk(req.params.id);
@@ -223,7 +230,7 @@ router.post('/:id/claim', auth, requireClinician, async (req, res) => {
   }
 });
 
-/** PATCH /care-requests/:id/close — clinician closes a finished case. */
+/** PATCH /care-requests/:id/close, clinician closes a finished case. */
 router.patch('/:id/close', auth, requireClinician, async (req, res) => {
   try {
     const cr = await CareRequest.findByPk(req.params.id);

@@ -5,8 +5,7 @@ import { c, grey, radius } from '../../theme';
  * Monochrome charts.
  *
  * With hue removed, lightness is the only channel left to carry identity.
- * These three steps separate at ΔE 30 — roughly triple the usual floor —
- * but a greyscale palette can never satisfy a chroma check, so shade alone
+ * These three steps separate at ΔE 30, roughly triple the usual floor, * but a greyscale palette can never satisfy a chroma check, so shade alone
  * is not allowed to be the whole story. Every chart here also carries
  * direct labels, a legend, 2px gaps between adjacent fills, texture on the
  * lightest series, and a table view. Identity never rests on shade.
@@ -55,7 +54,7 @@ export function Donut({ data, size = 170, thickness = 26, title }) {
         <div style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
           <svg width={size} height={size} role="img" aria-label={title}>
             <defs>
-              {/* Texture for the lightest series — the print / forced-colors case */}
+              {/* Texture for the lightest series, the print / forced-colors case */}
               <pattern id={patternId} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                 <rect width="5" height="5" fill={SERIES[TEXTURED]} />
                 <line x1="0" y1="0" x2="0" y2="5" stroke={grey[0]} strokeWidth="1.6" />
@@ -192,7 +191,7 @@ export function LineChart({ data, series, height = 190, title, yLabel }) {
         </div>
       )}
 
-      {/* Legend — dash pattern repeats the distinction the shade makes */}
+      {/* Legend, dash pattern repeats the distinction the shade makes */}
       <div style={st.legendRowInline}>
         {series.map((s, si) => (
           <span key={s.key} style={st.legendInline}>
@@ -211,7 +210,7 @@ export function LineChart({ data, series, height = 190, title, yLabel }) {
   );
 }
 
-/* ─── Sparkline — a trend beside a number, no axes ──────────────────────── */
+/* ─── Sparkline, a trend beside a number, no axes ──────────────────────── */
 
 export function Sparkline({ points, width = 86, height = 28 }) {
   if (!points || points.length < 2) return null;
@@ -229,7 +228,7 @@ export function Sparkline({ points, width = 86, height = 28 }) {
   );
 }
 
-/* ─── Table view — the relief the contrast check obliges ────────────────── */
+/* ─── Table view, the relief the contrast check obliges ────────────────── */
 
 function TableToggle({ open, onToggle, headers, rows }) {
   return (

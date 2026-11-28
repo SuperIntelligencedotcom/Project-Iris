@@ -6,8 +6,8 @@
  *
  * Speaking out (`speaker`):
  *   The default browser voice is the robotic one. Every modern browser ships
- *   better voices than its default pick — Apple's Siri and "Enhanced" voices,
- *   Microsoft's "Natural" neural voices, Google's remote voices — and they are
+ *   better voices than its default pick, Apple's Siri and "Enhanced" voices,
+ *   Microsoft's "Natural" neural voices, Google's remote voices, and they are
  *   free. `pickVoice` ranks what is installed and chooses the best, then the
  *   text is spoken sentence by sentence with small gaps, because a single long
  *   utterance both sounds breathless and gets silently truncated in Chrome.
@@ -17,7 +17,7 @@
  *   the first pause in speech. A patient drawing breath mid-sentence was
  *   treated as a patient who had finished. This keeps recognition running,
  *   accumulates the final transcript across pauses, and only reports the turn
- *   as over after a long, visible, cancellable silence — or when the patient
+ *   as over after a long, visible, cancellable silence, or when the patient
  *   says so.
  */
 
@@ -150,7 +150,7 @@ function chunk(text, maxLen = 180) {
  * A speaker that can be interrupted cleanly.
  *
  * `speak` resolves when the whole text has been read, or immediately if it was
- * cancelled — the caller never has to work out which.
+ * cancelled, the caller never has to work out which.
  */
 export function createSpeaker({ lang = 'en', rate = 0.97, pitch = 1.0, volume = 1 } = {}) {
   let generation = 0;
@@ -215,8 +215,7 @@ export const speechRecognitionSupported = () =>
  *
  * @param {object} opts
  * @param {number} opts.silenceMs      how long a pause may be before the turn
- *                                     is treated as finished. Three seconds —
- *                                     long enough to think, draw breath, or
+ *                                     is treated as finished. Three seconds, *                                     long enough to think, draw breath, or
  *                                     look something up.
  * @param {number} opts.graceMs        a visible, cancellable countdown before
  *                                     anything is submitted
@@ -318,7 +317,7 @@ export function createListener({
     };
     r.onaudiostart = activity;
 
-    // The engine stops itself for its own reasons — a long silence, a network
+    // The engine stops itself for its own reasons, a long silence, a network
     // blip, an OS hiccup. If the caller still wants to listen, start again.
     r.onend = () => {
       if (!active) return;

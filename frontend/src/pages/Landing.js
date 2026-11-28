@@ -12,7 +12,7 @@ import { c, grad, iris, tone, radius, shadow } from '../theme';
  * The Iris front page.
  *
  * One idea, stated once: care here starts with an answer, not with a booking
- * form. Everything below it is evidence for that claim — how the agent works,
+ * form. Everything below it is evidence for that claim, how the agent works,
  * what the doctor sees, and who is allowed to do what.
  */
 export default function Landing() {
@@ -44,7 +44,7 @@ export default function Landing() {
               <span style={s.h1Accent}>an answer.</span>
             </h1>
             <p style={s.lede}>
-              Most health worries do not need an appointment — they need a straight answer today.
+              Most health worries do not need an appointment. They need a straight answer today.
               So Iris starts with a clinical AI agent that listens properly and sorts out what it
               safely can. A doctor comes in when one is genuinely needed, and they come to you.
             </p>
@@ -70,19 +70,19 @@ export default function Landing() {
             <div style={s.mockTop}>
               <Logo size={22} />
               <span style={s.mockTitle}>Iris</span>
-              <span style={s.mockState}>Listening — take your time</span>
+              <span style={s.mockState}>Listening, take your time</span>
             </div>
             <div style={s.mockMine}>
               I have had a headache for three days, it is worse in the afternoon, and I have
               not been drinking much water because I have been on long shifts
             </div>
             <div style={s.mockTheirs}>
-              Thank you — the long shifts and low fluids are almost certainly part of it.
+              Thank you, the long shifts and low fluids are almost certainly part of it.
               Where exactly is the tightness?
             </div>
             <div style={s.mockPlan}>
               <div style={s.mockPlanHead}>
-                <Check size={13} color={tone.steady.fill} strokeWidth={3} /> Sorted — no doctor needed
+                <Check size={13} color={tone.steady.fill} strokeWidth={3} /> Sorted, no doctor needed
               </div>
               <div style={s.mockPlanRow}>A large glass of water now, then keep sipping</div>
               <div style={s.mockPlanRow}>Paracetamol 1g with food, four times daily at most</div>
@@ -101,7 +101,7 @@ export default function Landing() {
         <SectionHead
           kicker="See it work"
           title="Fifty seconds, start to finish"
-          text="Narrated by your own browser's speech voice — nothing to download, nothing to buffer."
+          text="Narrated by your own browser's speech voice, nothing to download, nothing to buffer."
         />
         <div style={s.adWrap}>
           <DemoAd embedded />
@@ -171,7 +171,7 @@ export default function Landing() {
             <Feature Icon={Globe} title="Aware of what is circulating"
               text="The system researches current outbreaks and seasonal surges, so a fever during a dengue surge outranks a fever on a quiet week." />
             <Feature Icon={Stethoscope} title="The whole history before the call"
-              text="Conditions, medicines, allergies, past visits, test results and the full Iris transcript — open before you dial and still open during." />
+              text="Conditions, medicines, allergies, past visits, test results and the full Iris transcript, open before you dial and still open during." />
             <Feature Icon={Lock} title="Access that runs one way"
               text="Clinicians see patients. Patients do not see lists of clinicians, cannot read another patient's record, and cannot request a call." />
           </div>
@@ -184,8 +184,8 @@ export default function Landing() {
           <h2 style={s.trustTitle}>Where Iris stops</h2>
           <p style={s.trustText}>
             Iris gives self-care advice and reassurance. It never prescribes, never diagnoses by name,
-            and never decides that something serious can wait. Red flags — chest pain, stroke signs,
-            breathing difficulty, a rash that does not fade — stop the conversation immediately and
+            and never decides that something serious can wait. Red flags, chest pain, stroke signs,
+            breathing difficulty, a rash that does not fade, stop the conversation immediately and
             send you to emergency care, while alerting a doctor at the same time.
           </p>
           <div style={s.trustRow}>

@@ -64,7 +64,7 @@ function ClinicianRoute({ children }) {
   return children;
 }
 
-/** Patient-only routes — the Iris flow has no meaning for a clinician. */
+/** Patient-only routes, the Iris flow has no meaning for a clinician. */
 function PatientRoute({ children }) {
   const { user } = useAuth();
   if (user?.role !== 'patient') return <Navigate to="/dashboard" replace />;
@@ -91,7 +91,7 @@ function ProfileRoute() {
 function AppRoutes() {
   const { user } = useAuth();
   // Language picker: show only if no language stored AND user is not logged in
-  // (logged-in users can change language from settings — don't block their navigation)
+  // (logged-in users can change language from settings, don't block their navigation)
   // The language picker used to block the very first screen, which meant
   // three screens stood between opening the app and seeing anything. English
   // is now the default and the language is changed from the sign-in screen,
@@ -121,7 +121,7 @@ function AppRoutes() {
       <Route path="/login"   element={<PublicRoute><Login /></PublicRoute>} />
       <Route path="/consent" element={<ConsentScreen />} />
 
-      {/* Example calls — open to anyone, so the app can be demonstrated
+      {/* Example calls, open to anyone, so the app can be demonstrated
           without an account or a second device */}
       <Route path="/demo"       element={<DemoCall />} />
       <Route path="/demo/:mode" element={<DemoCall />} />
@@ -129,7 +129,7 @@ function AppRoutes() {
       {/* Protected */}
       <Route path="/dashboard"    element={<ProtectedRoute><DashboardRoute /></ProtectedRoute>} />
       <Route path="/profile"      element={<ProtectedRoute><ProfileRoute /></ProtectedRoute>} />
-      {/* The patient's way in. /book kept as a redirect — it is in muscle
+      {/* The patient's way in. /book kept as a redirect, it is in muscle
           memory, and in old links, but there is no booking form any more. */}
       <Route path="/care"         element={<ProtectedRoute><PatientRoute><Care /></PatientRoute></ProtectedRoute>} />
       <Route path="/book"         element={<Navigate to="/care" replace />} />

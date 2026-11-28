@@ -335,7 +335,7 @@ function PatientHistoryPanel({ data }) {
   return (
     <div style={{ fontSize: 13, color: '#2e2c2a' }}>
       <div style={sp.section}><strong>Name:</strong> {patient?.name}</div>
-      <div style={sp.section}><strong>Blood Type:</strong> {p.bloodType || '—'}</div>
+      <div style={sp.section}><strong>Blood Type:</strong> {p.bloodType || ''}</div>
       <div style={sp.section}><strong>Allergies:</strong> {p.allergies || 'None recorded'}</div>
       <div style={sp.section}><strong>Conditions:</strong> {p.existingConditions || 'None recorded'}</div>
       <div style={sp.section}><strong>Medications:</strong> {p.currentMedications || 'None recorded'}</div>

@@ -2,7 +2,7 @@ import React from 'react';
 import { grad, iris, c } from '../theme';
 
 /**
- * The Iris mark — an iris, which is both the flower the product is named for
+ * The Iris mark, an iris, which is both the flower the product is named for
  * and the part of an eye that opens to let more light in. Drawn rather than
  * imported so it stays crisp at every size and inherits the theme.
  */

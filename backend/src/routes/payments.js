@@ -3,7 +3,7 @@ const router = express.Router();
 const { Payment, Appointment, User, DoctorProfile } = require('../models');
 const { auth } = require('../middleware/auth');
 
-// GET /payments — list for current user
+// GET /payments, list for current user
 router.get('/', auth, async (req, res) => {
   try {
     const where = req.user.role === 'patient'
@@ -16,7 +16,7 @@ router.get('/', auth, async (req, res) => {
   }
 });
 
-// POST /payments/demo-pay — mark a payment as paid (demo, no real Stripe)
+// POST /payments/demo-pay, mark a payment as paid (demo, no real Stripe)
 router.post('/demo-pay', auth, async (req, res) => {
   try {
     const { paymentId, method } = req.body;
@@ -33,7 +33,7 @@ router.post('/demo-pay', auth, async (req, res) => {
   }
 });
 
-// PATCH /payments/:id/insurance — mark insurance claimed
+// PATCH /payments/:id/insurance, mark insurance claimed
 router.patch('/:id/insurance', auth, async (req, res) => {
   try {
     const payment = await Payment.findByPk(req.params.id);

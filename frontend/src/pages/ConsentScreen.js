@@ -22,7 +22,7 @@ export default function ConsentScreen() {
         await axios.patch(`${API}/patients/me`, { consentGiven: true }).catch(() => {});
       }
     } catch {
-      // Even if the API call fails, let them through — consent stored client-side
+      // Even if the API call fails, let them through, consent stored client-side
     } finally {
       updateUser({ consentGiven: true });
       setSaving(false);

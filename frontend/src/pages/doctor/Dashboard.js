@@ -123,7 +123,7 @@ export default function DoctorDashboard() {
                   {q.pendingOffer && <span style={st.offeredTag}><PhoneOutgoing size={9} strokeWidth={2.6} /> offered</span>}
                 </span>
                 <span style={st.queueWhy}>
-                  {q.openRequest?.chiefComplaint || q.openRequest?.complaint || '—'}
+                  {q.openRequest?.chiefComplaint || q.openRequest?.complaint || ''}
                 </span>
                 {top && <span style={st.queueReason}>{top.label}</span>}
               </span>
@@ -174,7 +174,7 @@ export default function DoctorDashboard() {
               </span>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={st.laterName}>{a.patient?.name}</span>
-                <span style={st.laterReason}>{a.reason || '—'}</span>
+                <span style={st.laterReason}>{a.reason || ''}</span>
               </span>
               <span style={st.laterTime}>
                 {new Date(a.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -231,7 +231,7 @@ function PatientRow({ appt, onOpen }) {
           {appt.patient?.name}
           {urgent && <span style={st.urgentTag}>Urgent</span>}
         </span>
-        <span style={st.reason}>{appt.reason || '—'}</span>
+        <span style={st.reason}>{appt.reason || ''}</span>
       </span>
       {live
         ? <button className="press" style={st.joinBtn} onClick={onOpen}><LiveDot dark /> Join</button>
