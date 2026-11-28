@@ -414,6 +414,63 @@ function Brief({ row, onClose, onChanged, onJoin }) {
                         </Section>
                       )}
 
+                      {/* What the safety gate found, in the patient's own
+                          words. A clinician should be able to see the cue
+                          that triggered this, not just a category. */}
+                      {data?.careRequest?.safetyBlockers?.length > 0 && (
+                        <Section title="What stopped this being closed with advice">
+                          {data.careRequest.safetyBlockers.map((b, i) => (
+                            <div key={i} style={s.blockerRow}>
+                              <span style={s.blockerLabel}>{b.label}</span>
+                              {b.cues?.length > 0 && (
+                                <span style={s.blockerCues}>
+                                  patient said {b.cues.slice(0, 3).map((q) => `"${q}"`).join(', ')}
+                                </span>
+                              )}
+                              {b.why && <span style={s.blockerWhy}>{b.why}</span>}
+                            </div>
+                          ))}
+                        </Section>
+                      )}
+
+                      {data?.careRequest?.verification && (
+                        <Section title="Independent safety check">
+                          <div style={{
+                            ...s.verifyBox,
+                            ...(data.careRequest.verification.cleared ? {} : s.verifyBoxVetoed),
+                          }}>
+                            <div style={s.verifyTop}>
+                              <span style={s.verifyVerdict}>
+                                {data.careRequest.verification.cleared ? 'Cleared for self-care' : 'Vetoed'}
+                              </span>
+                              <span style={s.verifySource}>
+                                {data.careRequest.verification.source}
+                                {data.careRequest.verification.confidence
+                                  ? ` · ${data.careRequest.verification.confidence} confidence`
+                                  : ''}
+                              </span>
+                            </div>
+                            {data.careRequest.verification.reason && (
+                              <p style={s.verifyReason}>{data.careRequest.verification.reason}</p>
+                            )}
+                            {data.careRequest.verification.concerns?.length > 0 && (
+                              <ul style={s.verifyConcerns}>
+                                {data.careRequest.verification.concerns.map((cn, i) => (
+                                  <li key={i} style={s.verifyConcern}>{cn}</li>
+                                ))}
+                              </ul>
+                            )}
+                            {data.careRequest.adviceIds?.length > 0
+                              && !data.careRequest.verification.cleared && (
+                              <p style={s.verifyNearly}>
+                                Advice the agent was about to give, and did not:{' '}
+                                {data.careRequest.adviceIds.join(', ')}
+                              </p>
+                            )}
+                          </div>
+                        </Section>
+                      )}
+
                       <Section title={`How this was ranked, ${Math.round(row.priorityScore)} of 100`}>
                         <div style={s.scoreBar}>
                           <div style={{ ...s.scoreFill, width: `${row.priorityScore}%`, background: meta.tone.fill }} />
@@ -789,6 +846,21 @@ const s = {
   turnAgent: { background: c.accentWash, border: `1px solid ${c.accentLine}` },
   turnWho: { fontSize: 10.5, fontWeight: 750, textTransform: 'uppercase', letterSpacing: '0.07em', color: c.faint, marginBottom: 5 },
   turnText: { fontSize: 13.5, color: c.body, lineHeight: 1.6, whiteSpace: 'pre-wrap' },
+
+  blockerRow: { display: 'flex', flexDirection: 'column', gap: 3, background: tone.critical.wash, border: `1px solid ${tone.critical.line}`, borderRadius: radius.sm, padding: '10px 13px', marginBottom: 8 },
+  blockerLabel: { fontSize: 13.5, fontWeight: 750, color: tone.critical.text },
+  blockerCues: { fontSize: 12.5, color: c.body, fontStyle: 'italic' },
+  blockerWhy: { fontSize: 12, color: c.muted, lineHeight: 1.5 },
+
+  verifyBox: { background: tone.steady.wash, border: `1px solid ${tone.steady.line}`, borderRadius: radius.md, padding: '13px 15px' },
+  verifyBoxVetoed: { background: tone.high.wash, borderColor: tone.high.line },
+  verifyTop: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginBottom: 6 },
+  verifyVerdict: { fontSize: 13.5, fontWeight: 750, color: c.ink },
+  verifySource: { fontSize: 11.5, color: c.muted, fontWeight: 650 },
+  verifyReason: { fontSize: 13, color: c.body, lineHeight: 1.6, margin: '0 0 6px' },
+  verifyConcerns: { margin: '0 0 6px', paddingLeft: 18 },
+  verifyConcern: { fontSize: 12.5, color: c.body, lineHeight: 1.5 },
+  verifyNearly: { fontSize: 12, color: c.muted, margin: '6px 0 0', paddingTop: 6, borderTop: `1px solid ${c.lineSoft}` },
 
   ruleOutLine: { fontSize: 13.5, color: c.body, lineHeight: 1.6, margin: '0 0 7px', paddingLeft: 12, borderLeft: `2px solid ${tone.steady.line}` },
 

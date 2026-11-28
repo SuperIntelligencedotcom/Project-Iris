@@ -219,6 +219,11 @@ const CareRequest = sequelize.define('CareRequest', {
   // What the agent ruled out, and on what grounds
   rulingOut:        { type: DataTypes.JSON, defaultValue: [] },
   agentCategory:    { type: DataTypes.STRING },
+  // The verdict of the independent safety check, and what blocked a
+  // resolution. Stored so a clinician can see that something was checked,
+  // by what, and what it nearly said to the patient.
+  verification:     { type: DataTypes.JSON },
+  safetyBlockers:   { type: DataTypes.JSON, defaultValue: [] },
   agentSummary:     { type: DataTypes.TEXT },   // the clinical briefing
   triageLevel:      { type: DataTypes.ENUM('routine','urgent','emergency'), defaultValue: 'routine' },
   status: {

@@ -24,6 +24,8 @@
  */
 
 const evidence = require('./evidence');
+const concepts = require('./concepts');
+const safety = require('./safety');
 const { mentions, mentionsAffirmatively } = require('./negation');
 
 // ─── Deterministic variation ──────────────────────────────────────────────────
@@ -137,11 +139,11 @@ const DIFFERENTIALS = {
   ],
   respiratory: [
     { condition: 'pneumonia', features: ['breathless', 'short of breath', 'chest pain', 'cannot finish a sentence'], matters: 'which makes you breathless at rest or hurts to breathe in' },
-    { condition: 'tuberculosis', features: ['night sweats', 'weight loss', 'three weeks', 'coughing blood', 'blood'], matters: 'which runs for weeks with night sweats or weight loss' },
+    { condition: 'tuberculosis', concept: 'bleeding', features: ['night sweats', 'weight loss', 'three weeks', 'coughing blood', 'blood'], matters: 'which runs for weeks with night sweats or weight loss' },
     { condition: 'asthma going out of control', features: ['wheeze', 'inhaler', 'tight chest', 'asthma'], matters: 'which brings wheeze or a tight chest' },
   ],
   stomach: [
-    { condition: 'a bleed in the gut', features: ['blood', 'black', 'tarry', 'vomiting blood'], matters: 'which shows as blood, or stool that is black and tarry' },
+    { condition: 'a bleed in the gut', concept: 'bleeding', features: ['blood', 'black', 'tarry', 'vomiting blood'], matters: 'which shows as blood, or stool that is black and tarry' },
     { condition: 'appendicitis', features: ['lower right', 'right side', 'severe', 'cannot move'], matters: 'where the pain settles in one place, usually the lower right, and gets steadily worse' },
     { condition: 'something needing urgent surgery', features: ['cannot keep', 'no urine', 'rigid', 'severe'], matters: 'where you cannot keep any fluid down at all' },
     { condition: 'a cancer', features: ['weight loss', 'weight', 'months', 'lump', 'swallow'], matters: 'which usually comes with unintended weight loss or trouble swallowing' },
@@ -337,6 +339,17 @@ function assessDifferentials(category, text) {
   const notRaised = [];
 
   list.forEach((diff) => {
+    // Where a differential maps onto a clinical concept, ask the concept
+    // matcher. This is the line that produced the worst output this system
+    // has generated: a patient said "I was bleeding", the feature list looked
+    // for the substring "blood", found none, and the agent printed "Nothing
+    // you have described points to a bleed in the gut". Claiming a negative
+    // the patient had just contradicted is worse than saying nothing at all.
+    if (diff.concept) {
+      const { present: conceptPresent } = concepts.detect(diff.concept, text);
+      if (conceptPresent) return;      // cannot be ruled out
+    }
+
     const present = diff.features.filter((f) => mentionsAffirmatively(text, f));
     if (present.length) return;        // can't rule it out, it's affirmed
 
@@ -449,6 +462,22 @@ function composeResolution({ category, conversation = [], priorAdvice = [], seed
     .map((m) => m.content)
     .join(' . ')
     .toLowerCase();
+
+  // Belt and braces. The gate in routes/ai.js is the real check, but a
+  // future caller could forget it, and the cost of that is a patient told
+  // they do not need a doctor when they do. So the composer refuses too.
+  const gate = safety.clearForSelfCare({ conversation, category });
+  if (!gate.cleared) {
+    return {
+      blocked: true,
+      exhausted: false,
+      reason: gate.reason,
+      blockers: gate.blockers,
+      text: null,
+      adviceIds: [],
+      evidence: [],
+    };
+  }
 
   const items = evidence.itemsFor(category, patientText, priorAdvice);
 

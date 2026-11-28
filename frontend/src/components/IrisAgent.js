@@ -107,7 +107,17 @@ export default function IrisAgent({ careRequestId, initialComplaint, onOutcome }
       } else if (data.escalate) {
         setOutcome('escalated');
         setEscalationReason(data.escalationReason || '');
-        finishUp(next, { escalate: true, escalationReason: data.escalationReason, triageLevel: data.triageLevel });
+        finishUp(next, {
+          escalate: true,
+          escalationReason: data.escalationReason,
+          triageLevel: data.triageLevel,
+          // Why it was escalated, and whether a check vetoed it, so the
+          // clinician sees the reasoning and not just the outcome.
+          verification: data.verification || null,
+          safetyBlockers: data.blockers || [],
+          agentCategory: data.category || '',
+          adviceIds: data.vetoedAdviceIds || [],
+        });
       } else if (data.resolved) {
         setOutcome('resolved');
         setResolution({
@@ -125,6 +135,7 @@ export default function IrisAgent({ careRequestId, initialComplaint, onOutcome }
           adviceEvidence: data.evidence || [],
           rulingOut: data.proof || [],
           agentCategory: data.category || '',
+          verification: data.verification || null,
         });
       }
     } catch {

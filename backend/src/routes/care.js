@@ -61,7 +61,7 @@ router.patch('/:id', auth, async (req, res) => {
     const {
       conversation, agentAdvice, agentSummary, chiefComplaint,
       triageLevel, resolve, escalate, escalationReason, patientFeedback,
-      adviceIds, adviceEvidence, rulingOut, agentCategory,
+      adviceIds, adviceEvidence, rulingOut, agentCategory, verification, safetyBlockers,
     } = req.body;
 
     const updates = {};
@@ -73,6 +73,8 @@ router.patch('/:id', auth, async (req, res) => {
     if (Array.isArray(adviceEvidence)) updates.adviceEvidence = adviceEvidence.slice(0, 20);
     if (Array.isArray(rulingOut))      updates.rulingOut = rulingOut.slice(0, 12);
     if (agentCategory)                 updates.agentCategory = String(agentCategory).slice(0, 60);
+    if (verification && typeof verification === 'object') updates.verification = verification;
+    if (Array.isArray(safetyBlockers)) updates.safetyBlockers = safetyBlockers.slice(0, 12);
     if (agentSummary  !== undefined) updates.agentSummary = agentSummary;
     if (chiefComplaint)              updates.chiefComplaint = String(chiefComplaint).slice(0, 160);
     if (['routine', 'urgent', 'emergency'].includes(triageLevel)) updates.triageLevel = triageLevel;

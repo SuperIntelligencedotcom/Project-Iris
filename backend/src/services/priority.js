@@ -21,6 +21,7 @@ const { Vital, PatientProfile } = require('../models');
 const world = require('./worldHealth');
 const { mentionsAffirmatively } = require('./negation');
 const redflags = require('./redflags');
+const concepts = require('./concepts');
 
 // ─── Red flags ────────────────────────────────────────────────────────────────
 // The patterns themselves live in services/redflags.js, shared with the agent,
@@ -28,6 +29,61 @@ const redflags = require('./redflags');
 // never drift apart.
 
 const TRIAGE_POINTS = { emergency: 20, urgent: 12, routine: 0 };
+
+/**
+ * Concept weights.
+ *
+ * The red-flag patterns only fire on a qualified phrase: "bleeding heavily",
+ * "won't stop bleeding". A patient who wrote "I was bleeding" scored nothing,
+ * so once the safety gate began escalating them correctly they arrived in the
+ * queue ranked below a mild headache. Escalating someone correctly and then
+ * burying them is still a failure.
+ *
+ * These score the concept itself, unqualified, from services/concepts.js.
+ */
+const CONCEPT_POINTS = {
+  self_harm: 34,
+  consciousness: 30,
+  neuro_deficit: 30,
+  chest_symptoms: 30,
+  breathing_difficulty: 30,
+  bleeding: 28,
+  dehydration: 26,
+  infant: 24,
+  trauma: 20,
+  severe_pain: 18,
+  immunosuppression: 18,
+  pregnancy: 16,
+  systemic_alarm: 16,
+  fever_persistent: 14,
+};
+
+/** The combined ceiling for red flags and concepts together. */
+const ALARM_CEILING = 50;
+
+/**
+ * Score the clinical concepts present. Reported apart from the red flags so a
+ * clinician can see which of the two put someone where they are.
+ */
+function scoreConcepts(text) {
+  const found = concepts.detectAll(text)
+    .map((c) => ({ ...c, points: CONCEPT_POINTS[c.key] || 0 }))
+    .filter((c) => c.points > 0)
+    .sort((a, b) => b.points - a.points);
+
+  if (!found.length) return { points: 0, reasons: [] };
+
+  // The worst sets the floor; the rest add a little.
+  const points = Math.min(ALARM_CEILING, found[0].points + (found.length - 1) * 4);
+  return {
+    points,
+    reasons: found.slice(0, 3).map((c) => ({
+      kind: 'concept',
+      label: `${c.label}${c.cues.length ? ` ("${c.cues[0]}")` : ''}`,
+      points: c.points,
+    })),
+  };
+}
 
 // Safe ranges for the vitals we store. Outside these, the reading contributes.
 const VITAL_RULES = {
@@ -151,6 +207,7 @@ async function scoreCareRequest(careRequest) {
   ]);
 
   const flags  = scoreRedFlags(text);
+  const concept = scoreConcepts(text);
   const vits   = scoreVitals(vitals);
   const vuln   = scoreVulnerability(profile, text);
   // A case the agent closed is not waiting on a clinician, so it earns no
@@ -178,14 +235,18 @@ async function scoreCareRequest(careRequest) {
     ? [{ kind: 'escalation', label: 'Agent could not resolve it', points: escalationPoints }]
     : [];
 
+  // Red flags and concepts describe the same kind of danger, so they share a
+  // ceiling rather than stacking into a meaningless number.
+  const alarm = Math.min(ALARM_CEILING, flags.points + concept.points);
+
   const score = Math.max(0, Math.min(100, Math.round(
-    flags.points + vits.points + vuln.points + wait.points + triagePoints + worldPoints + escalationPoints)));
+    alarm + vits.points + vuln.points + wait.points + triagePoints + worldPoints + escalationPoints)));
 
   return {
     score,
     band: bandFor(score),
     reasons: [
-      ...flags.reasons, ...triageReasons, ...vits.reasons,
+      ...flags.reasons, ...concept.reasons, ...triageReasons, ...vits.reasons,
       ...worldReasons, ...vuln.reasons, ...escalationReasons, ...wait.reasons,
     ].sort((a, b) => b.points - a.points),
     worldContext: matches.length
@@ -213,4 +274,7 @@ async function rescore(careRequest) {
   return result;
 }
 
-module.exports = { scoreCareRequest, rescore, bandFor, scoreRedFlags, FLAGS: redflags.FLAGS };
+module.exports = {
+  scoreCareRequest, rescore, bandFor, scoreRedFlags, scoreConcepts,
+  CONCEPT_POINTS, FLAGS: redflags.FLAGS,
+};

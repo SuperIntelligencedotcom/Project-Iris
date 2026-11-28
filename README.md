@@ -81,6 +81,84 @@ has history behind it. `node seed.js` prints this list with live counts.
 
 ---
 
+## Safety: when the agent must not answer
+
+A patient wrote **"I have stomach pain and I was bleeding"**. The agent replied
+*"No doctor needed for this one"*, gave antacid advice, and stated in its
+reasoning that *"nothing you have described points to a bleed in the gut"*.
+
+Three causes, and the third is the real one:
+
+1. The red-flag pattern for bleeding required a qualifier: `bleeding heavily`,
+   `won't stop bleeding`. A plain "I am bleeding" matched nothing.
+2. The escalation check searched for the substring `blood`. The word
+   `bleeding` does not contain it, so that missed too.
+3. **Resolution was the fall-through.** A conversation ended in self-care
+   advice unless something tripped a keyword, which made every gap in the
+   keyword list a patient told they did not need a doctor.
+
+### Resolution now needs permission
+
+`backend/src/services/safety.js` sits in front of every resolution and the
+default answer is no. Fourteen concept classes forbid self-care outright,
+however mildly they are phrased: bleeding, chest symptoms, breathing
+difficulty, loss of consciousness, a new neurological deficit, pregnancy, an
+infant under three months, risk of self-harm, severe or worst-ever pain,
+alarm features, inability to stay hydrated, significant injury,
+immunosuppression, and persistent fever.
+
+The asymmetry is deliberate and stated in the code: a false escalation costs a
+clinician ten minutes, a false closure can kill. So the gate is tuned for
+sensitivity and will refuse cases a doctor would have been happy to close.
+Unqualified bleeding is refused with no qualifier required, which also blocks
+a nosebleed that has already stopped. That cost is accepted.
+
+### Concepts, not keywords
+
+`backend/src/services/concepts.js` matches meaning rather than text. A concept
+is a set of word stems and a set of exclusions, so `bleed`, `bled`, `bleeding`,
+`blood`, `bloody` and `haemorrhage` are one idea, while `blood pressure`,
+`blood sugar`, `blood test` and `blood thinners` are not bleeding at all.
+
+Two further classes of wording had to be handled, both found by tests:
+
+- **Inflections.** "thinking of **ending** my life" did not match the phrase
+  `end my life`.
+- **Negative-polarity symptoms.** "**no feeling** down my left side" and
+  "**cannot keep** water down" are findings expressed with a negative word,
+  and the negation layer was cancelling them. Those are matched raw.
+
+### Nothing closes on the agent's own word
+
+`backend/src/services/verify.js` re-examines every proposed resolution before
+the patient sees it. The reviewer gets the patient's words and the proposed
+advice, and deliberately **not** the agent's reasoning, so it judges the case
+rather than agreeing with a colleague. It is asked one narrow question, told to
+veto on any doubt, and given the same asymmetry in writing.
+
+It **fails closed**. No key, a timeout, an error, a malformed answer, or a
+clearance returned at low confidence all mean not cleared. "Probably fine" does
+not close a case, and nothing is ever closed because a check could not run.
+
+| `source` in the verdict | What actually ran |
+|---|---|
+| `safety-gate` | refused locally before any model was consulted |
+| `web-search` | a live search of current guidance (needs a search-capable key and model) |
+| `model` | an independent second opinion, no browsing |
+| `offline-rules` | local concept and red-flag rules, and it says so rather than implying a second opinion |
+| `unavailable` | the check could not run, so the case was escalated |
+
+The verdict is stored on the care request and shown in the clinician's brief,
+including the advice the patient was *nearly* given.
+
+**What this does not do:** the gate is a floor, not a ceiling. A pattern list
+will always have gaps, which is exactly why the independent check exists and
+why it refuses by default. Ranking between two serious cases is also
+approximate: bleeding scores 28 points as a concept, and the clinician sees
+every contributing reason rather than a bare number.
+
+---
+
 ## Why the answers are not scripted
 
 The first version of the agent recited a fixed array of bullet points. Every
@@ -387,3 +465,10 @@ A few of them exist because they caught something:
 - Two patients with the same complaint got identical advice, because the
   phrasing hash finished on a multiply and a small modulo read only its low
   bits.
+- `"I was bleeding"` was closed with antacid advice and the words "No doctor
+  needed for this one", because the bleeding pattern wanted the word
+  "heavily". `test/safety.test.js` opens with that exact input.
+- `"burning in my upper stomach"` then matched `burn` in the injury concept
+  and sent a reflux patient to a doctor as a burns case. A gate that refuses
+  everything is safe and useless, so the suite asserts both directions:
+  seven cases that must escalate, seven that must still be helped directly.

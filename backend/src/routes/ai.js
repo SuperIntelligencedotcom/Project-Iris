@@ -5,6 +5,8 @@ const world = require('../services/worldHealth');
 const redflags = require('../services/redflags');
 const { mentionsAffirmatively, matchesAffirmatively } = require('../services/negation');
 const { composeResolution } = require('../services/compose');
+const safety = require('../services/safety');
+const verify = require('../services/verify');
 
 function getClient() {
   if (process.env.OPENAI_API_KEY) {
@@ -664,7 +666,54 @@ function offlineAgent(messages, context = {}) {
     return { reply: prefix + questions[nextIndex], phase: 'gathering', escalate: false, triageLevel: 'routine' };
   }
 
-  // 6. Resolve it.
+  // 6. Before resolving at all: is this case even allowed to be closed with
+  //    advice? Resolution used to be the fall-through, which meant every gap
+  //    in the keyword list became a patient told they did not need a doctor.
+  //    Now it needs clearance, and the default is refusal.
+  const clearance = safety.clearForSelfCare({ conversation: history, category });
+
+  if (!clearance.cleared) {
+    const reason = safety.handoverReason(clearance.blockers);
+
+    // An emergency stops the conversation rather than joining a queue.
+    if (clearance.emergency) {
+      return {
+        reply: `EMERGENCY: ${EMERGENCY_REPLY}`,
+        phase: 'emergency',
+        escalate: true,
+        escalationReason: reason,
+        triageLevel: 'emergency',
+        blockers: clearance.blockers,
+      };
+    }
+
+    // Name what the patient said that caused this, so the handover is not a
+    // bare template and the patient can see they were actually heard.
+    const cues = clearance.blockers
+      .flatMap((b) => b.cues || [])
+      .slice(0, 2);
+    const heard = cues.length
+      ? `You mentioned ${cues.map((q) => `"${q}"`).join(' and ')}, and that is not something I can `
+        + 'safely work through with advice.'
+      : 'What you have described is not something I can safely work through with advice alone.';
+
+    return {
+      reply:
+        `Thank you for telling me. ${heard}\n\n`
+        + 'I am not going to guess at this. I am passing it to a doctor now, with everything you '
+        + 'have said, so you will not have to explain it again. A doctor will offer you a call, '
+        + 'and you can accept it or ask for another time.\n\n'
+        + 'If it gets worse while you wait, or you feel frightened by it, treat that as an '
+        + `emergency and seek care straight away.\n\nESCALATE: ${reason}`,
+      phase: 'escalated',
+      escalate: true,
+      escalationReason: reason,
+      triageLevel: clearance.blockers.some((b) => b.kind === 'red_flag' || b.kind === 'concept') ? 'urgent' : 'routine',
+      blockers: clearance.blockers,
+    };
+  }
+
+  // 7. Cleared. Now compose it.
   //
   // Composed per patient by services/compose.js rather than recited from a
   // fixed array: their own words reflected back, the ruling-out that
@@ -700,9 +749,13 @@ function offlineAgent(messages, context = {}) {
 
   return {
     reply: composed.text,
+    // 'proposed', not 'resolved': nothing is shown to a patient as closed
+    // until the independent check in services/verify.js has cleared it. The
+    // route does that, because it needs a network call.
     phase: 'resolved',
     escalate: false,
     resolved: true,
+    proposed: true,
     triageLevel: 'routine',
     category,
     adviceIds: composed.adviceIds,
@@ -769,6 +822,54 @@ async function priorContext(patientId, careRequestId) {
   }
 }
 
+/**
+ * Nothing is presented to a patient as closed until it has been checked by
+ * something other than the agent that proposed it.
+ *
+ * Applies to the model path and the offline path alike. If the check refuses,
+ * or cannot run, the resolution is converted into an escalation: the patient
+ * is told plainly that it is being passed on, and the verdict travels with
+ * the case so the clinician can see what was nearly said to them.
+ */
+async function gateResolution(out, { complaint, conversation, category }) {
+  if (!out.resolved) return out;
+
+  const verdict = await verify.verifyResolution({
+    complaint,
+    conversation,
+    category: category || out.category || 'general',
+    advice: out.advice || [],
+  });
+
+  if (verdict.cleared) {
+    return { ...out, proposed: false, verification: verdict };
+  }
+
+  const concerns = (verdict.concerns || []).slice(0, 2).join('; ');
+  return {
+    reply:
+      'I had started to think this was something you could manage at home, so I had it '
+      + 'double-checked before telling you that. It did not pass.\n\n'
+      + `${verdict.reason || 'This needs a clinician.'}\n\n`
+      + 'So I am passing you to a doctor instead, with everything you have told me. I would '
+      + 'rather take up a doctor\u2019s time unnecessarily than get this wrong.\n\n'
+      + `ESCALATE: Resolution vetoed by the ${verdict.source} safety check. `
+      + `${verdict.reason || ''}${concerns ? ` Concerns: ${concerns}.` : ''}`,
+    phase: 'escalated',
+    escalate: true,
+    resolved: false,
+    escalationReason:
+      `Agent proposed self-care; vetoed by the ${verdict.source} check. `
+      + `${verdict.reason || ''}${concerns ? ` Concerns: ${concerns}.` : ''}`,
+    triageLevel: out.triageLevel === 'emergency' ? 'emergency' : 'urgent',
+    category: out.category,
+    verification: verdict,
+    // Kept so a clinician can see exactly what the patient was nearly told.
+    vetoedAdvice: out.advice || [],
+    vetoedAdviceIds: out.adviceIds || [],
+  };
+}
+
 // ─── Routes ──────────────────────────────────────────────────────────────────
 
 /**
@@ -788,7 +889,8 @@ router.post('/agent', auth, async (req, res) => {
 
     const client = getClient();
     if (!client) {
-      const out = offlineAgent(messages, context);
+      const raw = offlineAgent(messages, context);
+      const out = await gateResolution(raw, { conversation: messages, category: raw.category });
       return res.json({ ...out, source: 'offline', done: out.resolved || out.escalate });
     }
 
@@ -820,11 +922,22 @@ router.post('/agent', auth, async (req, res) => {
 
     const reply = completion.choices[0].message.content;
     const meaning = interpret(reply);
-    res.json({ reply, ...meaning, source: 'model', done: meaning.resolved || meaning.escalate });
+
+    // The model's own "RESOLVED" is a proposal, not a decision. It goes
+    // through the same independent check as the offline path, and the
+    // category comes from the patient's words rather than the model's claim.
+    const category = detectSymptom(messages.filter((m) => m.role === 'user').map((m) => m.content).join(' . '));
+    const gated = await gateResolution(
+      { reply, ...meaning, category, advice: [] },
+      { conversation: messages, category },
+    );
+
+    res.json({ ...gated, source: 'model', done: gated.resolved || gated.escalate });
   } catch (err) {
     console.error('Iris agent error:', err.message);
     const context = await priorContext(req.user.id, req.body.careRequestId).catch(() => ({}));
-    const out = offlineAgent(req.body.messages || [], context);
+    const raw = offlineAgent(req.body.messages || [], context);
+    const out = await gateResolution(raw, { conversation: req.body.messages || [], category: raw.category });
     res.json({ ...out, source: 'offline-fallback', done: out.resolved || out.escalate });
   }
 });
@@ -919,3 +1032,4 @@ module.exports.interpret = interpret;
 module.exports.emergencyIn = emergencyIn;
 module.exports.detectSymptom = detectSymptom;
 module.exports.priorContext = priorContext;
+module.exports.gateResolution = gateResolution;
