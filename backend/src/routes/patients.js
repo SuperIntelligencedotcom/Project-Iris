@@ -3,7 +3,7 @@ const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const { User, PatientProfile, Consultation, Prescription, Referral, TestResult, Payment, Appointment, Vital } = require('../models');
-const { auth } = require('../middleware/auth');
+const { auth, canReadPatient } = require('../middleware/auth');
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -185,7 +185,9 @@ router.get('/me/vitals', auth, async (req, res) => {
   }
 });
 
-router.get('/:patientId', auth, async (req, res) => {
+// Reading another person's record is clinician-only; a patient reaching here
+// with someone else's UUID gets a 403 rather than their chart.
+router.get('/:patientId', auth, canReadPatient, async (req, res) => {
   try {
     const patient = await User.findByPk(req.params.patientId, {
       attributes: { exclude: ['otp','otpExpiry'] },
@@ -199,7 +201,7 @@ router.get('/:patientId', auth, async (req, res) => {
 });
 
 // GET /patients/:patientId/full-history — doctor views full history
-router.get('/:patientId/full-history', auth, async (req, res) => {
+router.get('/:patientId/full-history', auth, canReadPatient, async (req, res) => {
   try {
     const consultations = await Consultation.findAll({
       where: { patientId: req.params.patientId },

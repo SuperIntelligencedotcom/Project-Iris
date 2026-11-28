@@ -1,11 +1,13 @@
 {
   "name": "telemedicine-backend",
   "version": "1.0.0",
-  "description": "Telemedicine backend — Node.js + Express + Socket.IO",
+  "description": "Telemedicine backend \u2014 Node.js + Express + Socket.IO",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "dev": "npx nodemon index.js"
+    "dev": "npx nodemon index.js",
+    "test": "node --test test/",
+    "seed": "node seed.js"
   },
   "keywords": [],
   "author": "",

@@ -1,7 +1,13 @@
 const { Message, Consultation, User } = require('../models');
 const jwt = require('jsonwebtoken');
 
+// Held so routes can push to clients without threading `io` through every
+// handler. A queue that only updates on refresh is a queue a doctor stops
+// trusting.
+let ioRef = null;
+
 function initSocket(io) {
+  ioRef = io;
   // Auth middleware for socket
   io.use((socket, next) => {
     const token = socket.handshake.auth?.token;
@@ -21,6 +27,13 @@ function initSocket(io) {
 
     // Mark user online
     await User.update({ isOnline: true }, { where: { id: socket.userId } });
+
+    // A personal room, so a call offer reaches one patient and not the whole
+    // platform, and a role room so queue changes reach every clinician.
+    socket.join(`user:${socket.userId}`);
+    if (['doctor', 'nurse', 'health_worker', 'admin'].includes(socket.userRole)) {
+      socket.join('clinicians');
+    }
 
     // Join a consultation room
     socket.on('join-room', ({ roomId }) => {
@@ -79,4 +92,22 @@ function initSocket(io) {
   });
 }
 
-module.exports = { initSocket };
+/**
+ * Push an event out of a route.
+ *
+ * @param {string} event
+ * @param {object} payload
+ * @param {object} [opts]
+ * @param {string} [opts.toUser]   a single user id
+ * @param {boolean} [opts.toClinicians]  every connected clinician
+ * When neither target is given, clinicians get it — every event defined so
+ * far is queue news.
+ */
+function emit(event, payload, opts = {}) {
+  if (!ioRef) return;
+  const { toUser, toClinicians } = opts;
+  if (toUser) ioRef.to(`user:${toUser}`).emit(event, payload);
+  if (toClinicians || !toUser) ioRef.to('clinicians').emit(event, payload);
+}
+
+module.exports = { initSocket, emit };

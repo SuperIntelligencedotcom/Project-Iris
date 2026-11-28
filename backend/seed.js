@@ -20,7 +20,9 @@ const {
   Availability, Appointment,
   Consultation, Message,
   Prescription, Referral, TestResult, Payment, Vital,
+  CareRequest, CallRequest,
 } = require('./src/models');
+const priority = require('./src/services/priority');
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const id = () => uuidv4();
@@ -1135,6 +1137,231 @@ async function seed() {
   });
   await Vital.bulkCreate(vitals);
   console.log(`✅  ${vitals.length} vital readings`);
+
+
+  // ── Care requests ───────────────────────────────────────────────────────
+  // The front door. Most of these were closed by the agent without a doctor,
+  // which is the number the platform is actually judged on; the rest are the
+  // escalations sitting in the clinical queue, waiting to be ranked.
+  const CARE_SEED = [
+    {
+      patient: 'james', daysAgo: 0.1, status: 'awaiting_doctor', triage: 'urgent',
+      complaint: "My blood pressure readings have been up all week, around 150 over 95 every morning, and since yesterday I have had a headache that will not shift and my vision goes blurry when I stand up quickly. I am taking the amlodipine every day as I should.",
+      chief: 'Uncontrolled hypertension with headache and visual disturbance',
+      advice: 'Advised to continue amlodipine, recheck BP seated after five minutes rest, reduce added salt, and not to drive while vision is affected.',
+      summary: "47-year-old man, known hypertension and type 2 diabetes on amlodipine 5mg, metformin and aspirin. Home readings around 150/95 for seven days. New persistent headache and postural visual blurring for 24 hours. No chest pain, no focal weakness, no speech disturbance. Agent escalated: symptomatic hypertension with visual change needs same-day medical review and probable dose adjustment — outside what advice alone can safely cover.",
+      escalation: 'Symptomatic uncontrolled hypertension with visual disturbance — needs prescription review and same-day assessment.',
+      convo: [
+        ['user', "My blood pressure readings have been up all week, around 150 over 95 every morning, and since yesterday I have had a headache that will not shift and my vision goes blurry when I stand up quickly. I am taking the amlodipine every day as I should."],
+        ['assistant', "Thank you — that is a clear picture and it is useful that you have the readings. Three things there: the pressure being up for a week, the headache that will not go, and the vision changing when you stand. Has there been any weakness or numbness anywhere, or any trouble with your speech?"],
+        ['user', "No, nothing like that. No chest pain either. Just the headache and the eyes."],
+        ['assistant', "Good — that is reassuring, and it means this is not an emergency. But a headache that will not shift alongside readings at that level, with your vision changing, is past what I should be advising on alone. Your medication likely needs adjusting and that is a prescription decision.\n\nI am passing this to a doctor now with everything you have told me, so you will not have to explain it again. In the meantime: keep taking the amlodipine, do not drive while your vision is doing that, and if you develop chest pain, any weakness down one side, or trouble speaking, treat that as an emergency.\n\nESCALATE: Symptomatic uncontrolled hypertension with visual disturbance — needs prescription review and same-day assessment."],
+      ],
+    },
+    {
+      patient: 'hawa', daysAgo: 0.3, status: 'awaiting_doctor', triage: 'urgent',
+      complaint: "My daughter is four. She has had a fever for two days, around 39, and this morning there is a rash on her tummy and her legs. She is drinking a little but she is very sleepy and not playing like she normally does.",
+      chief: 'Child aged 4 — fever, new rash, reduced activity',
+      advice: 'Advised paracetamol by weight, small frequent fluids, glass test on the rash, and not to over-wrap her.',
+      summary: "4-year-old girl. Fever to 39C for 48 hours, new truncal and limb rash this morning, reduced activity and increased sleepiness, fluid intake reduced but present. Measles activity is elevated regionally. Agent escalated immediately rather than advising: fever plus new rash plus altered behaviour in a pre-school child is a same-day clinical assessment, not a self-care problem.",
+      escalation: 'Child under 5 with fever, new rash and reduced activity — requires same-day clinical assessment.',
+      convo: [
+        ['user', "My daughter is four. She has had a fever for two days, around 39, and this morning there is a rash on her tummy and her legs. She is drinking a little but she is very sleepy and not playing like she normally does."],
+        ['assistant', "Thank you for telling me, and I can hear you are worried — you are right to be. A fever with a new rash in a child of four, when she is also more sleepy than usual, is something a doctor needs to look at today rather than something I should advise you to manage at home.\n\nRight now, while I pass this on: press a clear glass firmly on the rash. If the spots do not fade under the glass, go to an emergency department immediately and do not wait for us. Keep offering small sips often, give paracetamol at the dose for her weight, and do not wrap her up.\n\nESCALATE: Child under 5 with fever, new rash and reduced activity — requires same-day clinical assessment."],
+      ],
+    },
+    {
+      patient: 'ngozi', daysAgo: 0.8, status: 'awaiting_doctor', triage: 'urgent',
+      complaint: "My asthma has been much worse these past two weeks. I am using the blue inhaler four or five times a day now, which is much more than usual, and I wake up coughing most nights. I am still taking the brown one twice a day.",
+      chief: 'Deteriorating asthma control — rising reliever use',
+      advice: 'Confirmed inhaler technique, advised spacer use and a peak-flow diary, and to avoid known triggers.',
+      summary: "32-year-old woman, mild persistent asthma on beclometasone 200mcg BD. Salbutamol use has risen to 4-5 times daily over two weeks with nocturnal waking. No acute breathlessness at rest. Agent escalated: this is loss of control requiring a step up in preventer therapy, which is a prescribing decision. Seasonal respiratory virus circulation is elevated.",
+      escalation: 'Asthma control lost — reliever use and night waking indicate need for a preventer step-up (prescription).',
+      convo: [
+        ['user', "My asthma has been much worse these past two weeks. I am using the blue inhaler four or five times a day now, which is much more than usual, and I wake up coughing most nights. I am still taking the brown one twice a day."],
+        ['assistant', "Thank you — and well done for noticing the pattern rather than just pushing through it. Using the blue inhaler four or five times a day and waking at night both tell us your asthma is not controlled at the moment, even though you are taking the brown one properly. Are you breathless sitting still, or only when you are moving around?"],
+        ['user', "Only when I am moving around or going up the stairs. Sitting down I am fine."],
+        ['assistant', "That is important, and it means this is not an emergency today. But what you are describing is a loss of control, and the answer is almost certainly a change to your preventer — which is a prescription decision, not something I can advise you into.\n\nI am passing this to a doctor with a full summary. Until then: keep using the brown inhaler every day without missing doses, use a spacer with the blue one if you have one, and if you ever become breathless sitting still or cannot finish a sentence, treat it as an emergency.\n\nESCALATE: Asthma control lost — reliever use and night waking indicate need for a preventer step-up (prescription)."],
+      ],
+    },
+    {
+      patient: 'moussa', daysAgo: 1.4, status: 'awaiting_doctor', triage: 'routine',
+      complaint: "I have had pain in my lower back for about six weeks now. It started after I was loading sacks at the market. It is not getting better and now it goes down the back of my right leg to below my knee. My foot feels a bit numb sometimes.",
+      chief: 'Six weeks of back pain with radiation below the knee and numbness',
+      advice: 'Advised to keep moving, heat, regular analgesia, and sleeping position — all already tried without improvement.',
+      summary: "Lower back pain six weeks following a lifting injury, now radiating below the right knee with intermittent foot numbness. No bladder or bowel disturbance, no saddle anaesthesia. Agent escalated: duration beyond six weeks with neurological symptoms needs examination rather than more self-care.",
+      escalation: 'Back pain beyond six weeks with radiculopathy and numbness — needs examination.',
+      convo: [
+        ['user', "I have had pain in my lower back for about six weeks now. It started after I was loading sacks at the market. It is not getting better and now it goes down the back of my right leg to below my knee. My foot feels a bit numb sometimes."],
+        ['assistant', "Thank you — the detail about it travelling below the knee and the numbness matters a great deal. First, one question I have to ask: have you had any trouble controlling your bladder or bowels, or any numbness between your legs?"],
+        ['user', "No, nothing like that at all."],
+        ['assistant', "Good, that rules out the one thing that would have made this an emergency. But six weeks is too long, and pain running below the knee with numbness in the foot means a nerve is involved. That needs someone to examine you rather than more advice from me.\n\nESCALATE: Back pain beyond six weeks with radiculopathy and numbness — needs examination."],
+      ],
+    },
+    {
+      patient: 'chipo', daysAgo: 2.2, status: 'awaiting_doctor', triage: 'routine',
+      complaint: "I keep getting burning when I pass urine and needing to go all the time. This is the fourth time this year. The water and the rest helped before but it keeps coming back.",
+      chief: 'Recurrent urinary symptoms — fourth episode this year',
+      advice: 'Fluids, bladder habits and analgesia given previously and effective each time, but the pattern is recurring.',
+      summary: "Recurrent lower urinary tract symptoms, fourth episode in twelve months, each responding to conservative measures. No fever, no flank pain, no haematuria. Agent escalated: recurrence at this frequency needs investigation rather than a fourth round of the same advice.",
+      escalation: 'Fourth UTI in a year — recurrence pattern needs investigation, not repeat self-care.',
+      convo: [
+        ['user', "I keep getting burning when I pass urine and needing to go all the time. This is the fourth time this year. The water and the rest helped before but it keeps coming back."],
+        ['assistant', "Thank you. Any fever, shivering, or pain in your back or sides this time?"],
+        ['user', "No fever. Just the burning and going often."],
+        ['assistant', "That is reassuring for today. But four times in a year is a pattern, and giving you the same advice a fourth time would not be doing right by you — recurrence at that rate needs looking into properly.\n\nESCALATE: Fourth UTI in a year — recurrence pattern needs investigation, not repeat self-care."],
+      ],
+    },
+    // ── Closed by the agent, no doctor involved ──
+    {
+      patient: 'grace', daysAgo: 1.1, status: 'resolved_by_agent', triage: 'routine', resolved: true,
+      complaint: "I have had a headache for two days, a tight band around my head, and I have been working long shifts and not drinking much water.",
+      chief: 'Tension-type headache',
+      advice: 'Hydration, rest in a dim room, paracetamol 1g up to four times daily with food, limit to three days, 20-20-20 screen rule. Safety-netted on thunderclap onset, fever, neck stiffness and visual change.',
+      summary: 'Two-day bilateral tight-band headache in the context of long shifts and poor fluid intake. No red flags. Self-care advice given and accepted; patient reported improvement.',
+      feedback: 'helped',
+      convo: [
+        ['user', "I have had a headache for two days, a tight band around my head, and I have been working long shifts and not drinking much water."],
+        ['assistant', "That sounds unpleasant, and the long shifts and low fluids are almost certainly part of it. Where exactly is the tightness, and has anything like this happened before?"],
+        ['user', "Both sides, like a band. It happens when work is busy."],
+        ['assistant', "That pattern is a tension headache, and the good news is you should not need a doctor for it.\n\n• Drink a large glass of water now and keep sipping through the day.\n• Sit somewhere quiet and dim for 20-30 minutes if you can.\n• Paracetamol 500mg-1g up to four times a day, at least four hours apart, with food.\n• Do not take painkillers more than three days in a row.\n• Look at something 6 metres away for 20 seconds every 20 minutes on shift.\n\nMost headaches like this settle within 24-48 hours.\n\nCome back to me if the headache becomes the worst you have ever had or comes on suddenly, if you get a fever or stiff neck, if your vision changes, or if it is still there after three days.\n\nRESOLVED: Self-care advice given for tension-type headache. Safety-netting explained."],
+      ],
+    },
+    {
+      patient: 'tunde', daysAgo: 3.4, status: 'resolved_by_agent', triage: 'routine', resolved: true,
+      complaint: "I twisted my ankle playing football on Saturday. It is swollen and sore but I can still walk on it.",
+      chief: 'Ankle sprain',
+      advice: 'Relative rest with gentle movement, ice 15 minutes four times daily for two days, ibuprofen 400mg TDS with food, elevation and support, range-of-movement work from day three. Safety-netted on inability to weight-bear, deformity, fever and numbness.',
+      summary: 'Inversion ankle injury two days ago, weight-bearing preserved, no deformity. Managed with advice alone.',
+      feedback: 'helped',
+      convo: [
+        ['user', "I twisted my ankle playing football on Saturday. It is swollen and sore but I can still walk on it."],
+        ['assistant', "Being able to walk on it is the most useful thing you have told me — it makes a serious injury much less likely. Is there any swelling, redness or warmth, and does the joint look normal in shape?"],
+        ['user', "Swollen yes, but it looks normal otherwise. No redness."],
+        ['assistant', "Then this is a sprain and you can manage it yourself.\n\n• Rest it from anything that hurts for 48 hours, but keep moving it gently — stiffness slows recovery.\n• Ice wrapped in a cloth, 15 minutes, three or four times a day for two days. Heat after that.\n• Ibuprofen 400mg three times daily with food.\n• Elevate it when sitting and support it with a firm bandage.\n• Start gentle movement exercises on day three.\n\nA simple sprain improves noticeably within a week.\n\nCome back if you cannot put any weight on it, the joint looks out of shape, it becomes hot and you feel feverish, or it is no better in two weeks.\n\nRESOLVED: Self-care advice given for ankle sprain. Safety-netting explained."],
+      ],
+    },
+    {
+      patient: 'sibongile', daysAgo: 5.6, status: 'resolved_by_agent', triage: 'routine', resolved: true,
+      complaint: "I have had a cough and a blocked nose for three days and I feel hot and tired. No trouble breathing.",
+      chief: 'Viral upper respiratory tract infection',
+      advice: 'Rest, fluids, honey and lemon, paracetamol up to 4g daily, steam inhalation, stay off work while febrile. Safety-netted on breathlessness, fever beyond five days, haemoptysis and cough beyond three weeks.',
+      summary: 'Three-day coryzal illness with low-grade fever, no respiratory compromise. Resolved with advice.',
+      feedback: 'helped',
+      convo: [
+        ['user', "I have had a cough and a blocked nose for three days and I feel hot and tired. No trouble breathing."],
+        ['assistant', "Thank you — and the fact that your breathing is fine is the important part. Is the cough dry, or are you bringing anything up?"],
+        ['user', "Mostly dry, a bit of clear phlegm in the morning."],
+        ['assistant', "That is a straightforward viral infection and it will clear on its own.\n\n• Rest and fluids do most of the work. Warm water with honey and lemon genuinely helps a dry throat.\n• Paracetamol 500mg-1g up to four times daily. No more than 4g in 24 hours.\n• Steam over a bowl of hot water for 10 minutes, twice a day, for the blocked nose.\n• Stay off work while you have a fever and cover your mouth when you cough.\n\nThis usually peaks around day three or four and clears over 7-10 days. The cough can linger up to three weeks and that alone is not a worry.\n\nCome back if you become short of breath at rest, the fever is still there after five days, you cough up blood, or the cough passes three weeks.\n\nRESOLVED: Self-care advice given for viral URTI. Safety-netting explained."],
+      ],
+    },
+    {
+      patient: 'kebede', daysAgo: 8.2, status: 'resolved_by_agent', triage: 'routine', resolved: true,
+      complaint: "Burning in my upper stomach after eating, especially at night when I lie down. It has been happening for about a week.",
+      chief: 'Reflux symptoms',
+      advice: 'Smaller meals, no lying down for three hours after eating, raised head of bed, paracetamol rather than NSAIDs. Safety-netted on haematemesis, melaena, weight loss and persistence beyond a week.',
+      summary: 'One week of postprandial and nocturnal retrosternal burning, no alarm features. Managed with advice.',
+      feedback: 'helped',
+      convo: [
+        ['user', "Burning in my upper stomach after eating, especially at night when I lie down. It has been happening for about a week."],
+        ['assistant', "Thank you. Any blood in your vomit, any black tarry stool, or any weight loss you have not been trying for?"],
+        ['user', "No, none of that."],
+        ['assistant', "Good — that rules out what I needed to rule out. This is reflux and the changes that fix it are mostly practical.\n\n• Eat smaller meals and do not lie down for three hours after eating.\n• Raise the head of your bed, or put something under the mattress at that end.\n• Paracetamol is the safer painkiller here. Avoid ibuprofen and aspirin while this is going on.\n\nThis should ease within a week of those changes.\n\nCome back if you see blood in your vomit or black tarry stool, you start losing weight without trying, or it is no better after a week.\n\nRESOLVED: Self-care advice given for reflux. Safety-netting explained."],
+      ],
+    },
+    {
+      patient: 'amara', daysAgo: 12.0, status: 'resolved_by_agent', triage: 'routine', resolved: true,
+      complaint: "An itchy rash on my arms since I changed washing powder. No fever, I feel fine otherwise.",
+      chief: 'Contact dermatitis',
+      advice: 'Stop the new product, plain water washing, generous emollient twice daily, antihistamine at night, nails short. Safety-netted on non-fading rash, blistering, spreading cellulitis and systemic symptoms.',
+      summary: 'Itchy rash on forearms with clear temporal link to a new detergent. No systemic features. Resolved with advice.',
+      feedback: 'helped',
+      convo: [
+        ['user', "An itchy rash on my arms since I changed washing powder. No fever, I feel fine otherwise."],
+        ['assistant', "You have already worked out the cause, which makes this straightforward. Is it itchy, painful, or both?"],
+        ['user', "Just itchy, quite badly at night."],
+        ['assistant', "That is contact irritation, and stopping the cause plus treating the skin will sort it.\n\n• Stop the new washing powder, and rewash what you have already washed in it.\n• Wash with plain water only for a few days.\n• An unperfumed emollient or plain petroleum jelly, generously, twice a day.\n• A cool damp cloth for the itch, and an over-the-counter antihistamine at night so you sleep through it.\n• Keep nails short and try not to scratch.\n\nThis usually fades within a week once the cause is removed.\n\nCome back if the rash does not fade when you press a glass on it, it blisters or weeps, the skin around it becomes hot and spreading, or it is no better in a week.\n\nRESOLVED: Self-care advice given for contact dermatitis. Safety-netting explained."],
+      ],
+    },
+    {
+      patient: 'james', daysAgo: 20.0, status: 'resolved_by_agent', triage: 'routine', resolved: true,
+      complaint: "I have been feeling a bit dizzy when I stand up quickly over the last few days.",
+      chief: 'Postural dizziness',
+      advice: 'Two-stage standing, increased fluids, regular meals, review of recent medication changes. Safety-netted on focal neurology, syncope and chest symptoms.',
+      summary: 'Short history of postural lightheadedness in a patient on amlodipine. No syncope, no focal signs. Advice given; patient reported resolution.',
+      feedback: 'helped',
+      convo: [
+        ['user', "I have been feeling a bit dizzy when I stand up quickly over the last few days."],
+        ['assistant', "Thank you. Does the room spin, or is it more that you feel lightheaded as though you might faint? And have you actually fainted at any point?"],
+        ['user', "Lightheaded, not spinning. I have never fainted."],
+        ['assistant', "That is a postural drop and it is manageable.\n\n• Get up in two stages — sit on the edge of the bed for a count of ten, then stand.\n• Drink more water through the day and do not skip meals.\n• Sit down the moment it starts, and do not carry anything heavy while standing up.\n\nThis usually settles within a week or two of those changes.\n\nCome back if you faint, if you get any weakness, numbness or slurred speech with it, or if you have chest pain or a racing heart alongside it.\n\nRESOLVED: Self-care advice given for postural dizziness. Safety-netting explained."],
+      ],
+    },
+  ];
+
+  const careRows = CARE_SEED.map((cs) => ({
+    id: id(),
+    patientId: uid[cs.patient],
+    complaint: cs.complaint,
+    chiefComplaint: cs.chief,
+    conversation: cs.convo.map(([role, content]) => ({ role, content })),
+    agentAdvice: cs.advice,
+    agentSummary: cs.summary,
+    triageLevel: cs.triage,
+    status: cs.status,
+    resolvedByAgent: !!cs.resolved,
+    escalationReason: cs.escalation || null,
+    patientFeedback: cs.feedback || null,
+    createdAt: new Date(Date.now() - cs.daysAgo * DAY),
+    updatedAt: new Date(Date.now() - cs.daysAgo * DAY),
+  }));
+  await CareRequest.bulkCreate(careRows, { silent: true });
+
+  // Score them with the real engine rather than writing numbers by hand, so
+  // the demo queue is ranked by the same code the product runs on.
+  const toScore = await CareRequest.findAll();
+  for (const cr of toScore) await priority.rescore(cr);
+
+  const escalated = careRows.filter((r) => r.status === 'awaiting_doctor').length;
+  const closed = careRows.filter((r) => r.resolvedByAgent).length;
+  console.log(`✅  ${careRows.length} care requests (${closed} closed by the agent, ${escalated} escalated)`);
+
+  // ── Call offers ─────────────────────────────────────────────────────────
+  // Offered by clinicians, which is the only direction that exists. One has
+  // already been declined twice, so the automatic re-proposal is visible.
+  const jamesRequest = careRows.find((r) => r.patientId === uid.james && r.status === 'awaiting_doctor');
+  const ngoziRequest = careRows.find((r) => r.patientId === uid.ngozi && r.status === 'awaiting_doctor');
+  const hawaRequest  = careRows.find((r) => r.patientId === uid.hawa  && r.status === 'awaiting_doctor');
+
+  const callRows = [
+    { // waiting on the patient
+      id: id(), careRequestId: jamesRequest?.id, patientId: uid.james, doctorId: uid.amina,
+      proposedAt: at(0, 16, 30), mode: 'video', status: 'pending', attempt: 1,
+      note: 'To review your blood pressure readings and adjust your medication.',
+      roomId: id(), createdAt: daysAgo(0.05), updatedAt: daysAgo(0.05),
+    },
+    { // declined once already — the system came back with a new time
+      id: id(), careRequestId: ngoziRequest?.id, patientId: uid.ngozi, doctorId: uid.kwame,
+      proposedAt: at(0, 10, 0), mode: 'video', status: 'declined', attempt: 1,
+      declineReason: 'I am at work at that time', respondedAt: daysAgo(0.6),
+      note: 'To step up your asthma preventer.',
+      roomId: id(), createdAt: daysAgo(0.7), updatedAt: daysAgo(0.6),
+    },
+    {
+      id: id(), careRequestId: ngoziRequest?.id, patientId: uid.ngozi, doctorId: uid.kwame,
+      proposedAt: at(1, 18, 0), mode: 'video', status: 'pending', attempt: 2, autoProposed: true,
+      note: 'To step up your asthma preventer.',
+      roomId: id(), createdAt: daysAgo(0.6), updatedAt: daysAgo(0.6),
+    },
+    { // accepted, so it became an appointment
+      id: id(), careRequestId: hawaRequest?.id, patientId: uid.hawa, doctorId: uid.thandiwe,
+      proposedAt: at(0, 14, 0), mode: 'video', status: 'accepted', attempt: 1,
+      respondedAt: daysAgo(0.2), note: "To see your daughter's rash today.",
+      roomId: id(), createdAt: daysAgo(0.25), updatedAt: daysAgo(0.2),
+    },
+  ].filter((c) => c.patientId);
+  await CallRequest.bulkCreate(callRows, { silent: true });
+  console.log(`✅  ${callRows.length} call offers (clinician-initiated only)`);
 
   // ── What you can log in as ──────────────────────────────────────────────
   const line = '━'.repeat(62);

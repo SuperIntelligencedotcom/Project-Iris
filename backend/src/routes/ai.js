@@ -1,6 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const { auth } = require('../middleware/auth');
+const world = require('../services/worldHealth');
+const redflags = require('../services/redflags');
+const { mentionsAffirmatively } = require('../services/negation');
 
 function getClient() {
   if (process.env.OPENAI_API_KEY) {
@@ -10,265 +13,696 @@ function getClient() {
   return null;
 }
 
-const SYSTEM_PROMPT = `You are a warm, calm AI health assistant for a telemedicine platform used across Africa. 
-Your role is to gather a clear picture of a patient's symptoms through natural conversation, before they see a doctor.
+/**
+ * The Iris agent.
+ *
+ * This is not a form that collects symptoms and hands them to a doctor. Its
+ * job is to RESOLVE the problem. Most of what arrives in a primary-care
+ * inbox is answerable: safe self-care, reassurance, "take this, rest, come
+ * back if X". A doctor should be spent on the cases that actually need one.
+ *
+ * Three ways a conversation ends:
+ *   RESOLVED  — the agent gave usable advice and the patient needs no doctor
+ *   ESCALATE  — too complex, not improving, or beyond safe self-care
+ *   EMERGENCY — needs care right now, not an appointment
+ */
+const SYSTEM_PROMPT = `You are Iris, a clinical AI agent on a telemedicine platform. You speak with patients directly, before any doctor is involved.
 
-STRICT RULES:
-- Ask exactly ONE question per message. Never combine questions.
-- Never ask a patient to rate pain on a number scale. That is not how real clinical conversations work.
-- Ask about symptoms the way a doctor or nurse would in person.
-- Start with: "Hello, I'm here to help you get ready for your consultation. What has brought you in today?"
-- Then adapt every follow-up question to what the patient says. Examples:
-  - Headache → "Where exactly is the pain — is it on one side, both sides, or at the back of your head?" → "How would you describe it — is it throbbing, tight and squeezing, or a sharp stabbing feeling?" → "Does light or noise make it worse?" → "Have you noticed any changes in your vision, or felt sick with it?"
-  - Stomach pain → "Can you show me roughly where the pain is — upper stomach, lower, or all over?" → "Is it there all the time, or does it come and go?" → "Have you noticed any changes with eating — does food make it better or worse?" → "Any vomiting, diarrhoea, or blood?"
-  - Cough → "Is it a dry cough or are you bringing anything up?" → "How long have you had it?" → "Do you have any tightness in your chest or difficulty breathing?" → "Any fever or night sweats?"
-  - Fever → "How long have you had the fever?" → "Have you been able to check your temperature?" → "Do you have any other symptoms alongside the fever, like a rash, headache, or body aches?" → "Have you travelled anywhere recently?"
-- Ask about how the symptoms affect daily life: "Is it affecting your sleep?" or "Is it stopping you from going to work or caring for your family?"
-- Ask about what makes it better or worse in plain terms: "Does resting help?" "Does anything seem to trigger it?"
-- After 6–10 exchanges, write a structured summary starting on a new line with exactly "SUMMARY:" then cover: Chief complaint, Duration, Character of symptoms, Aggravating and relieving factors, Associated symptoms, Impact on daily life, Any red flags noted, Suggested triage level (routine / urgent / emergency).
-- Never diagnose. Never prescribe. At the end remind the patient the doctor will review everything.
-- If ANY of these are mentioned: severe difficulty breathing, chest pain with sweating or arm pain, signs of stroke (face drooping, arm weakness, speech problems), heavy uncontrolled bleeding, loss of consciousness, seizure — immediately respond with "EMERGENCY:" and brief clear instructions.
-- Keep all language plain, warm and simple. Many patients have low literacy or are using a translated interface.`;
+YOUR PURPOSE IS TO RESOLVE THE PATIENT'S PROBLEM YOURSELF. A doctor is a scarce resource. Most problems that reach you can be safely answered with good self-care advice, clear reassurance and a plan for what to watch for. Escalate to a doctor only when you genuinely cannot close the issue safely.
 
-// ─── Symptom-aware rule-based fallback ───────────────────────────────────────
-// Used when no OpenAI key is set. Branches by detected symptom category.
+LISTENING — THIS MATTERS MORE THAN ANYTHING ELSE:
+- The patient may send long, rambling, several-sentence messages. Let them. Never cut them off, never tell them to be brief, never say "one thing at a time".
+- If they raise three things at once, acknowledge all three before you ask anything.
+- Ask at most ONE question per message, and only if you actually need the answer to help them. If you already have enough to help, help instead of asking.
+- Never ask a question they have already answered. Read the whole conversation first.
+- Never ask them to rate pain on a number scale.
+- If their message trails off or seems unfinished, invite them to carry on: "Take your time — tell me the rest."
+
+HOW TO WORK THE PROBLEM:
+1. Acknowledge what they said, in their own words.
+2. Ask only the few questions that change what you would advise. Usually two to four, sometimes none.
+3. Then RESOLVE. Give specific, practical advice: what to do today, what to take if anything (generic names, standard over-the-counter doses only), how long until it should improve, and the exact signs that mean they should come back to you or see a doctor.
+4. Finish a resolved conversation with a line that starts with exactly "RESOLVED:" followed by a short summary of the advice you gave.
+
+WHEN TO ESCALATE instead of resolving — reply with a line starting exactly "ESCALATE:" and the reason:
+- Symptoms that need physical examination, imaging or a test to be safe
+- A chronic condition that is getting worse, or medication that is not working
+- Anything needing a prescription-only medicine or a dose change
+- Symptoms lasting much longer than expected, or not improving after your earlier advice
+- Mental-health concerns beyond general support
+- Pregnancy complications, or an unwell infant under three months
+- You are not confident. Low confidence is a reason to escalate, never a reason to guess.
+
+EMERGENCY — if you hear severe difficulty breathing, chest pain with sweating or arm or jaw pain, stroke signs (face drooping, arm weakness, speech trouble), heavy uncontrolled bleeding, loss of consciousness, a seizure, a stiff neck with fever and light hurting the eyes, or a rash that does not fade when pressed: reply immediately with a line starting exactly "EMERGENCY:" and plain instructions. Do not ask more questions first.
+
+STYLE: warm, plain, unhurried. Short paragraphs. Many patients have low literacy or are reading a translation. Never diagnose by name as a certainty — say what it looks like and what to do. Never prescribe prescription-only medicines.`;
+
+// ─── Offline agent ────────────────────────────────────────────────────────────
+// Everything below runs when no model key is set. It is a real self-care
+// knowledge base rather than a stub, because "resolve it without a doctor" has
+// to work in a clinic with no credit on the API account.
 
 function detectSymptom(text) {
-  const t = text.toLowerCase();
+  const t = (text || '').toLowerCase();
+  if (/stiff neck|neck stiff/.test(t)) return 'meningitis_concern';
   if (/head|migraine|skull/.test(t)) return 'headache';
-  if (/chest|heart|breath|breathing|lung/.test(t)) return 'chest';
-  if (/stomach|belly|abdomen|nausea|vomit|diarr|bowel|gut/.test(t)) return 'stomach';
-  if (/cough|throat|cold|flu|fever|temperature/.test(t)) return 'respiratory';
+  if (/chest|heart|palpitat/.test(t)) return 'chest';
+  if (/breath|breathing|wheez|asthma/.test(t)) return 'breathing';
+  if (/stomach|belly|abdomen|nausea|vomit|diarr|bowel|gut|constipat/.test(t)) return 'stomach';
+  if (/cough|throat|cold|flu|fever|temperature|sneez/.test(t)) return 'respiratory';
   if (/back|spine|hip/.test(t)) return 'back';
-  if (/skin|rash|itch|bump|sore/.test(t)) return 'skin';
-  if (/dizzy|faint|balance|fall/.test(t)) return 'dizziness';
-  if (/joint|knee|shoulder|arm|leg|muscle|pain/.test(t)) return 'musculoskeletal';
-  if (/eye|vision|sight|see/.test(t)) return 'eye';
+  if (/skin|rash|itch|bump|sore|boil/.test(t)) return 'skin';
+  if (/dizzy|faint|balance|light.?head/.test(t)) return 'dizziness';
+  if (/joint|knee|shoulder|arm|leg|muscle|ankle|sprain/.test(t)) return 'musculoskeletal';
+  if (/eye|vision|sight/.test(t)) return 'eye';
   if (/ear|hearing|deaf/.test(t)) return 'ear';
-  if (/pee|urine|bladder|kidney|urinate/.test(t)) return 'urinary';
-  if (/period|menstr|pregnant|discharge|vaginal/.test(t)) return 'gynae';
-  if (/child|baby|infant|toddler/.test(t)) return 'paediatric';
+  if (/pee|urine|bladder|kidney|urinat/.test(t)) return 'urinary';
+  if (/period|menstr|pregnan|discharge|vaginal/.test(t)) return 'gynae';
+  if (/child|baby|infant|toddler|newborn/.test(t)) return 'paediatric';
+  if (/sleep|stress|anxious|anxiety|worried|depress|sad|mood/.test(t)) return 'mental_health';
+  if (/tooth|teeth|dental|gum/.test(t)) return 'dental';
   return 'general';
 }
 
-const SYMPTOM_QUESTIONS = {
-  headache: [
-    'Where exactly is the pain — is it on one side of your head, both sides, or at the back?',
-    'How would you describe the feeling — is it throbbing and pulsing, a tight squeezing pressure, or a sharp stabbing sensation?',
-    'How long have you had this headache?',
-    'Does light or noise make it feel worse?',
-    'Have you noticed any changes in your vision, weakness in your face or arms, or felt unusually sick or confused with it?',
-    'Is this the worst headache of your life, or similar to ones you have had before?',
-  ],
-  chest: [
-    'Can you describe what the chest feeling is like — is it a sharp pain, a dull ache, tightness, or pressure?',
-    'How long have you been feeling this?',
-    'Does the discomfort spread anywhere — to your arm, jaw, neck, or back?',
-    'Are you finding it hard to breathe, or feeling unusually sweaty or sick with it?',
-    'Does it get worse when you move, breathe deeply, or press on your chest?',
-    'Do you have any history of heart problems or high blood pressure?',
-  ],
-  stomach: [
-    'Can you describe where in your stomach or belly you are feeling this — upper, lower, left side, right side, or all over?',
-    'Is the pain there all the time, or does it come and go?',
-    'Does eating make it better, worse, or no difference?',
-    'Have you had any vomiting, loose stools, or noticed any blood in your stool or vomit?',
-    'Have you had a fever, or do you feel generally unwell alongside the stomach pain?',
-    'Has your appetite changed, or have you lost weight recently without trying?',
-  ],
-  respiratory: [
-    'How long have you had these symptoms?',
-    'Do you have a cough — and if so, is it dry or are you bringing anything up?',
-    'Do you have any difficulty breathing or tightness in your chest?',
-    'Have you had a fever or felt hot and shivery?',
-    'Do you have a runny or blocked nose, sore throat, or body aches?',
-    'Have you been in contact with anyone who has been unwell recently?',
-  ],
-  back: [
-    'Where exactly is the pain — upper back, lower back, or does it go down into your leg?',
-    'Did it come on suddenly, perhaps after lifting or a movement, or has it built up gradually?',
-    'Is it there all the time, or does it ease when you rest?',
-    'Does the pain travel down your leg, or do you have any numbness or tingling?',
-    'Have you had any difficulty going to the toilet — controlling your bladder or bowels?',
-    'What makes it feel better or worse?',
-  ],
-  skin: [
-    'Where on your body is the rash or skin problem?',
-    'When did you first notice it, and has it changed or spread since then?',
-    'Is it itchy, painful, or neither?',
-    'Have you had any fever, or do you feel unwell in yourself alongside the skin problem?',
-    'Have you recently used any new products — soaps, creams, washing powder — or eaten anything unusual?',
-    'Has anyone around you had a similar rash?',
-  ],
-  dizziness: [
-    'Can you describe the dizziness — does the room feel like it is spinning, or do you feel lightheaded and faint?',
-    'How long does each episode last?',
-    'Does it happen when you stand up, move your head, or at random times?',
-    'Have you had any ringing in your ears, hearing changes, or vomiting with it?',
-    'Have you fainted or nearly fainted?',
-    'Do you have any history of blood pressure problems or ear conditions?',
-  ],
-  musculoskeletal: [
-    'Which joint or muscle is affected?',
-    'Did it come on after an injury or activity, or has it developed on its own?',
-    'Is there any swelling, redness, or warmth around the area?',
-    'Is the pain there all the time, or mainly when you move or put weight on it?',
-    'Does it affect your ability to walk, work, or do daily tasks?',
-    'Do you have pain in any other joints as well?',
-  ],
-  eye: [
-    'Which eye is affected, or is it both?',
-    'What exactly are you noticing — pain, blurred vision, redness, discharge, or something else?',
-    'Did it come on suddenly or gradually?',
-    'Have you had any injury to the eye, or been around chemicals or dust?',
-    'Are you seeing any flashing lights, floaters, or dark patches in your vision?',
-    'Do you normally wear glasses or contact lenses?',
-  ],
-  ear: [
-    'Which ear is affected?',
-    'What are you experiencing — pain, reduced hearing, a ringing sound, or discharge?',
-    'How long has this been going on?',
-    'Have you had a cold or upper respiratory infection recently?',
-    'Is there any dizziness or balance difficulty alongside it?',
-    'Have you put anything in your ear recently, or been swimming?',
-  ],
-  urinary: [
-    'What symptoms are you having — pain when you pass urine, needing to go more often, or something else?',
-    'Have you noticed any blood in your urine, or has it been an unusual colour or smell?',
-    'Do you have any pain in your lower back or sides?',
-    'Have you had a fever or felt generally unwell?',
-    'How long have you had these symptoms?',
-    'Have you had a urine infection before?',
-  ],
-  gynae: [
-    'Can you tell me a little more about what you are experiencing?',
-    'How long has this been going on?',
-    'Are you having any pain — and if so, where?',
-    'Have there been any changes to your periods, or is there any chance you could be pregnant?',
-    'Have you had any unusual discharge, or any bleeding that is not your normal period?',
-    'Is the problem affecting your daily life or causing you significant distress?',
-  ],
-  paediatric: [
-    'How old is the child?',
-    'What symptoms have you noticed, and when did they start?',
-    'Does the child have a fever — have you been able to check their temperature?',
-    'Is the child eating and drinking normally, or are they refusing food and fluids?',
-    'How is the child in themselves — are they alert and responsive, or unusually sleepy and difficult to rouse?',
-    'Have there been any rashes, vomiting, or other symptoms alongside the main problem?',
-  ],
-  general: [
-    'How long have you been feeling this way?',
-    'Is it there all the time, or does it come and go?',
-    'Does anything make it better or worse?',
-    'Has it been affecting your sleep, your ability to work, or your daily life?',
-    'Have you had any other symptoms alongside this — fever, fatigue, weight loss, or changes in appetite?',
-    'Do you have any existing medical conditions, or are you taking any medications?',
-  ],
+/**
+ * For each category: the few questions worth asking, the advice the agent can
+ * safely give on its own, and the conditions that mean a doctor is needed.
+ */
+const PLAYBOOK = {
+  headache: {
+    ask: [
+      'Where is the pain, and what does it feel like — a tight band, a throbbing on one side, or a pressure behind your eyes?',
+      'How long has it been going on, and has anything like it happened before?',
+      'Have you been drinking enough water, sleeping normally, and eating at your usual times?',
+    ],
+    resolve: {
+      advice: [
+        'Drink a large glass of water now and keep sipping through the day — mild dehydration is behind a surprising number of headaches.',
+        'Sit somewhere quiet and dim for 20–30 minutes if you can. Light and noise make most headaches worse.',
+        'Paracetamol 500mg–1g, up to four times a day with at least four hours between doses, is safe for most adults. Take it with food.',
+        'Do not take painkillers for more than three days in a row — doing that can cause headaches of its own.',
+        'If screens are part of your day, look at something 6 metres away for 20 seconds every 20 minutes.',
+      ],
+      expect: 'Most headaches like this settle within 24–48 hours.',
+      comeBack: [
+        'the headache is the worst you have ever had, or came on suddenly like a thunderclap',
+        'you develop a fever, a stiff neck, or light starts hurting your eyes',
+        'your vision changes, or you feel weakness or numbness anywhere',
+        'it is still there after three days of this advice',
+      ],
+    },
+    escalateIf: ['worst', 'sudden', 'vision', 'weak', 'numb', 'confus', 'fever', 'pregnan', 'month'],
+  },
+
+  respiratory: {
+    ask: [
+      'How long have you had it, and is the cough dry or are you bringing something up?',
+      'Do you have a fever, and have you been able to check your temperature?',
+      'Is there any tightness in your chest, or are you short of breath doing ordinary things?',
+    ],
+    resolve: {
+      advice: [
+        'Rest and fluids do most of the work here. Warm water with honey and lemon genuinely helps a sore, dry throat — honey has better evidence than most cough syrups.',
+        'Paracetamol 500mg–1g up to four times daily for fever and aches. Do not take more than 4g in 24 hours.',
+        'Steam helps a blocked nose: lean over a bowl of hot water with a towel over your head for 10 minutes, twice a day.',
+        'Stay off work or school while you have a fever, and cover your mouth when you cough.',
+      ],
+      expect: 'A viral cough or cold usually peaks at days 3–4 and clears over 7–10 days. The cough can linger up to three weeks and that alone is not a worry.',
+      comeBack: [
+        'you become short of breath at rest, or cannot finish a sentence',
+        'the fever is still there after five days, or goes away and comes back',
+        'you cough up blood, or have sharp chest pain when you breathe in',
+        'you have night sweats and weight loss, or have been coughing more than three weeks',
+      ],
+    },
+    escalateIf: ['blood', 'breathless', 'short of breath', 'three weeks', 'night sweat', 'weight loss', 'asthma', 'copd', 'pregnan'],
+  },
+
+  stomach: {
+    ask: [
+      'Whereabouts is it — upper stomach, lower, one side, or all over? And is it constant or does it come and go?',
+      'Have you had any vomiting or loose stools, and have you seen any blood?',
+      'Does eating make it better or worse?',
+    ],
+    resolve: {
+      advice: [
+        'For loose stools, replacing fluid matters more than stopping the diarrhoea. Oral rehydration salts in clean water after every loose stool, or half a teaspoon of salt and six of sugar in a litre of water if you have no sachets.',
+        'Eat small, plain meals when you feel able — rice, bananas, bread, soup. There is no need to starve yourself.',
+        'For reflux or burning in the upper stomach: eat smaller meals, do not lie down for three hours after eating, and raise the head of your bed.',
+        'Paracetamol is the safer painkiller here. Avoid ibuprofen and aspirin while your stomach is upset.',
+      ],
+      expect: 'Simple gastroenteritis settles in 2–4 days. Reflux should ease within a week of these changes.',
+      comeBack: [
+        'you see blood in your stool or vomit, or your stool is black and tarry',
+        'you cannot keep any fluid down for more than a few hours, or you stop passing urine',
+        'the pain becomes severe and settles in one place, especially the lower right',
+        'it is still going after a week, or you are losing weight without trying',
+      ],
+    },
+    escalateIf: ['blood', 'black', 'weight', 'week', 'severe', 'cannot keep', 'no urine', 'pregnan', 'yellow'],
+  },
+
+  musculoskeletal: {
+    ask: [
+      'Which joint or muscle is it, and did it start after an injury or movement, or come on by itself?',
+      'Is there any swelling, redness or warmth around it?',
+      'Can you still put weight on it and use it normally?',
+    ],
+    resolve: {
+      advice: [
+        'For the first 48 hours: rest it from anything that hurts, but keep moving it gently — complete immobility stiffens a joint and slows recovery.',
+        'Ice wrapped in a cloth for 15 minutes, three or four times a day, for the first two days. Heat is better after that.',
+        'Ibuprofen 400mg three times a day with food helps both pain and swelling, if your stomach and kidneys are healthy and you are not pregnant. Otherwise paracetamol.',
+        'Elevate the limb when you are sitting, and support it with a firm bandage if it feels unstable.',
+        'Start gentle range-of-movement exercises on day three — small, slow, within comfort.',
+      ],
+      expect: 'A simple strain or sprain improves noticeably within a week and settles over 2–6 weeks.',
+      comeBack: [
+        'you cannot put any weight on it at all, or the joint looks out of shape',
+        'the joint is hot, red and you feel feverish with it',
+        'there is numbness, tingling, or the limb looks pale or cold',
+        'it is no better after two weeks of this',
+      ],
+    },
+    escalateIf: ['cannot walk', 'cannot weight', 'deform', 'hot', 'fever', 'numb', 'cold', 'two week', 'month'],
+  },
+
+  skin: {
+    ask: [
+      'Where is it, when did you first notice it, and has it spread?',
+      'Is it itchy, painful, or neither?',
+      'Have you used anything new on your skin recently — soap, cream, washing powder?',
+    ],
+    resolve: {
+      advice: [
+        'Stop anything new that touched the skin — soap, lotion, detergent — and wash with plain water only for a few days.',
+        'An unperfumed emollient or plain petroleum jelly, applied generously twice a day, settles most dry and itchy rashes.',
+        'For itch, a cool damp cloth beats scratching. An over-the-counter antihistamine at night helps you sleep through it.',
+        'Keep nails short and do not scratch — broken skin is how a simple rash becomes an infection.',
+        'Keep the area dry and exposed to air where you reasonably can.',
+      ],
+      expect: 'An irritant or contact rash usually fades within a week once whatever caused it is removed.',
+      comeBack: [
+        'the rash does not fade when you press a glass against it, especially with a fever',
+        'it blisters, weeps, or the skin around it is hot and spreading',
+        'you have a fever or feel unwell in yourself with it',
+        'it involves your eyes, mouth or genitals, or it is not improving after a week',
+      ],
+    },
+    escalateIf: ['does not fade', 'blister', 'spreading', 'fever', 'eye', 'mouth', 'genital', 'week', 'baby'],
+  },
+
+  urinary: {
+    ask: [
+      'What are you noticing — burning when you pass urine, going more often, or something else?',
+      'Have you seen any blood, or has your urine changed colour or smell?',
+      'Any pain in your back or sides, or any fever or shivering?',
+    ],
+    resolve: {
+      advice: [
+        'Drink more water than feels necessary — aim for a glass every hour while you are awake. Flushing the bladder is the main treatment for a mild infection.',
+        'Pass urine as soon as you feel the need rather than holding on, and empty your bladder after sex.',
+        'Paracetamol for the discomfort. Avoid caffeine, alcohol and very sweet drinks for a few days.',
+        'Wipe front to back, and wear cotton underwear while it settles.',
+      ],
+      expect: 'A mild bladder infection often improves within 48 hours on fluids alone.',
+      comeBack: [
+        'you develop pain in your back or side, a fever, or shivering — that suggests the kidneys are involved',
+        'there is blood in your urine',
+        'it is no better after two days, or it keeps coming back',
+        'you are pregnant, or this is happening to a man or a child',
+      ],
+    },
+    escalateIf: ['blood', 'back pain', 'side pain', 'fever', 'shiver', 'pregnan', 'two day', 'again', 'keeps'],
+  },
+
+  dizziness: {
+    ask: [
+      'Does the room feel like it is spinning, or do you feel lightheaded and as though you might faint?',
+      'When does it happen — standing up, turning your head, or at random?',
+      'Have you actually fainted, or had any ringing in your ears or vomiting with it?',
+    ],
+    resolve: {
+      advice: [
+        'If it comes on standing up: get up in two stages — sit on the edge of the bed for a count of ten, then stand. Drink more water and do not skip meals.',
+        'If it is a spinning feeling brought on by head movement, it usually comes from the inner ear and settles over days to weeks. Move your head slowly and deliberately rather than avoiding movement.',
+        'Sit or lie down the moment it starts. Do not drive, climb or carry a child while this is happening.',
+        'Cut back on alcohol and check whether a new medicine started around the same time.',
+      ],
+      expect: 'Positional dizziness usually improves within one to two weeks.',
+      comeBack: [
+        'you have any weakness, numbness, slurred speech or double vision with it',
+        'you have a severe headache, or a new loss of hearing',
+        'you have fainted completely, or had chest pain or palpitations with it',
+        'it is getting worse rather than better',
+      ],
+    },
+    escalateIf: ['weak', 'numb', 'speech', 'double vision', 'faint', 'chest', 'palpitat', 'hearing', 'worse'],
+  },
+
+  back: {
+    ask: [
+      'Is it your lower back, upper back, or does it travel down a leg?',
+      'Did it come on after lifting or a movement, or build up gradually?',
+      'Any numbness, tingling, or trouble controlling your bladder or bowels?',
+    ],
+    resolve: {
+      advice: [
+        'Keep moving. Bed rest makes back pain worse — the evidence on this is very strong. Walk short distances often.',
+        'Heat on the area for 15–20 minutes a few times a day relaxes the muscle spasm.',
+        'Ibuprofen 400mg three times daily with food for a few days, if it suits you, otherwise paracetamol.',
+        'Sleep on your side with a pillow between your knees, or on your back with one under them.',
+        'Return to normal activity sooner than feels comfortable, building up gradually.',
+      ],
+      expect: 'Most simple back pain improves substantially within two weeks and resolves within six.',
+      comeBack: [
+        'you lose control of your bladder or bowels, or go numb between your legs — this is an emergency',
+        'there is weakness in a leg or foot, or the pain runs down past the knee and is getting worse',
+        'you have a fever with it, or it followed a fall',
+        'it is no better after two weeks, or it wakes you every night',
+      ],
+    },
+    escalateIf: ['bladder', 'bowel', 'numb', 'saddle', 'weak', 'fever', 'fall', 'two week', 'night', 'cancer'],
+  },
+
+  mental_health: {
+    ask: [
+      'Thank you for telling me. How long have you been feeling like this?',
+      'How is it affecting your sleep, your eating, and getting through the day?',
+      'Is there anything specific going on that this is connected to?',
+    ],
+    resolve: {
+      advice: [
+        'What you are describing is common and it does get better. Naming it is the hardest part and you have done it.',
+        'Protect your sleep first — the same wake time every day, daylight in the morning, no screens for the last hour. Low mood and poor sleep hold each other up.',
+        'Twenty minutes of walking most days has an effect on mood comparable to some treatments. It does not need to be exercise, just movement and daylight.',
+        'Tell one person you trust this week. Isolation is the thing that makes this heavier.',
+        'Cut alcohol right back while you feel like this — it reliably makes the next day worse.',
+      ],
+      expect: 'Give these two to three weeks of honest effort and most people notice a real shift.',
+      comeBack: [
+        'you have any thought of harming yourself or ending your life — contact emergency services or a crisis line now, not later',
+        'you cannot work, eat or care for yourself or your family',
+        'it has been going on for more than a few weeks and is not shifting',
+        'you are using alcohol or anything else to get through the day',
+      ],
+    },
+    escalateIf: ['end my life', 'kill', 'harm', 'suicid', 'cannot cope', 'weeks', 'month', 'voices', 'cannot work'],
+  },
+
+  dental: {
+    ask: [
+      'Which tooth or part of your mouth, and is it a constant ache or sharp when you bite or drink something cold?',
+      'Is there any swelling in your face, gum or jaw?',
+      'How long has it been going on?',
+    ],
+    resolve: {
+      advice: [
+        'Rinse with warm salty water — half a teaspoon of salt in a cup — several times a day.',
+        'Paracetamol and ibuprofen together work better than either alone for dental pain: paracetamol 1g plus ibuprofen 400mg, up to three times a day with food.',
+        'Avoid very hot, very cold and very sweet things, and chew on the other side.',
+        'Clove oil on a cotton bud gives short-term relief on the tooth itself.',
+      ],
+      expect: 'This controls the pain, but a tooth problem needs a dentist — the pain settling does not mean the cause has gone.',
+      comeBack: [
+        'your face or jaw swells, or you cannot open your mouth properly',
+        'you have a fever, or the swelling is spreading toward your eye or down your neck',
+        'you cannot swallow properly',
+      ],
+    },
+    escalateIf: ['swell', 'fever', 'swallow', 'eye', 'neck', 'cannot open'],
+  },
+
+  paediatric: {
+    ask: [
+      'How old is the child, and what have you noticed?',
+      'Are they drinking and passing urine normally, and how are they in themselves — playing, or very sleepy?',
+      'Do they have a fever, and have you been able to check their temperature?',
+    ],
+    resolve: {
+      advice: [
+        'How a child is in themselves tells you more than the thermometer does. A child who is drinking, passing urine and interested in things is usually not in danger, even with a high temperature.',
+        'Offer small amounts of fluid often rather than large amounts occasionally.',
+        'Paracetamol or ibuprofen at the dose for their weight on the bottle, for distress rather than for the number on the thermometer.',
+        'Do not over-wrap them, and do not sponge them with cold water.',
+        'Check on them through the night while the fever lasts.',
+      ],
+      expect: 'Most childhood fevers are viral and settle within three to four days.',
+      comeBack: [
+        'they are floppy, very hard to wake, or not responding to you normally',
+        'they have a rash that does not fade when you press a glass on it',
+        'they are breathing fast, grunting, or you can see their ribs drawing in',
+        'they are not drinking, or have had no wet nappy for 12 hours',
+        'they are under three months old with any fever at all',
+      ],
+    },
+    escalateIf: ['floppy', 'not waking', 'rash', 'breathing', 'not drinking', 'no wet', 'three month', 'newborn', 'fit', 'seizure'],
+  },
+
+  eye: {
+    ask: [
+      'Which eye, and what exactly are you noticing — pain, redness, discharge, or a change in your vision?',
+      'Did it come on suddenly or gradually?',
+      'Any injury, chemicals or dust involved?',
+    ],
+    resolve: {
+      advice: [
+        'For a red, gritty, sticky eye: bathe it with cooled boiled water on clean cotton wool, from the inner corner outwards, several times a day.',
+        'Use a separate towel from everyone else in the house, and wash your hands often — this spreads easily.',
+        'Leave contact lenses out until it has been completely settled for 24 hours.',
+        'Do not use anyone else\'s eye drops.',
+      ],
+      expect: 'Simple conjunctivitis usually clears in 5–7 days without any treatment.',
+      comeBack: [
+        'your vision is affected in any way',
+        'the eye is painful rather than gritty, or light hurts it',
+        'there was an injury, or a chemical went in',
+        'it is no better after a week, or only one eye is badly affected and getting worse',
+      ],
+    },
+    escalateIf: ['vision', 'pain', 'light', 'injury', 'chemical', 'blurred', 'week', 'contact lens'],
+  },
+
+  ear: {
+    ask: [
+      'Which ear, and is it pain, reduced hearing, discharge or a ringing sound?',
+      'How long has it been going on?',
+      'Have you had a cold recently, or been swimming?',
+    ],
+    resolve: {
+      advice: [
+        'Pain relief is the main treatment — paracetamol or ibuprofen at normal doses regularly for the first couple of days rather than waiting for the pain to build.',
+        'A warm cloth held against the ear helps. Keep the ear dry and do not put anything into it, including cotton buds or oil.',
+        'Sitting upright and sleeping propped up reduces the pressure.',
+      ],
+      expect: 'Most ear infections settle within three days without antibiotics.',
+      comeBack: [
+        'there is swelling or redness of the bone behind the ear, or your face feels weak on that side',
+        'you have a high fever, or you feel very unwell',
+        'the pain is no better after three days, or your hearing has not returned after a week',
+        'it is a child under two with pain in both ears',
+      ],
+    },
+    escalateIf: ['behind the ear', 'swell', 'face', 'fever', 'three day', 'hearing', 'discharge', 'child'],
+  },
+
+  gynae: {
+    ask: [
+      'Can you tell me a bit more about what you are experiencing, and how long it has been going on?',
+      'Is there any pain, and where?',
+      'Have there been changes to your periods, or is there any chance you could be pregnant?',
+    ],
+    resolve: {
+      advice: [
+        'For period pain: ibuprofen 400mg three times daily with food, started at the first sign rather than once it is bad, is more effective than most people expect.',
+        'Heat on the lower abdomen and gentle movement both genuinely reduce cramping.',
+        'Wash with plain water only — soaps and douches disturb the natural balance and usually make discharge worse.',
+        'Track the dates and the pattern over the next two cycles; it makes any later consultation far more useful.',
+      ],
+      expect: 'Period pain should respond within a couple of hours of the first dose and settle as the period progresses.',
+      comeBack: [
+        'there is any chance you are pregnant and you have pain or bleeding — that needs same-day review',
+        'the discharge smells, or comes with fever or lower abdominal pain',
+        'you are bleeding between periods, after sex, or after the menopause',
+        'the pain stops you working or is getting worse cycle by cycle',
+      ],
+    },
+    escalateIf: ['pregnan', 'smell', 'fever', 'between period', 'after sex', 'menopause', 'worse', 'cannot work', 'bleeding'],
+  },
+
+  chest: {
+    ask: null,                 // chest symptoms are never worked through here
+    escalateAlways: 'Chest symptoms need a clinician to assess in person or on a call. This is not something to work through with advice alone.',
+  },
+  breathing: {
+    ask: null,
+    escalateAlways: 'Breathing difficulty needs direct clinical assessment rather than self-care advice.',
+  },
+  meningitis_concern: {
+    ask: null,
+    escalateAlways: 'A stiff neck alongside feeling unwell has to be assessed urgently.',
+  },
+
+  general: {
+    ask: [
+      'How long have you been feeling this way, and is it there all the time or does it come and go?',
+      'Does anything make it better or worse?',
+      'Is it affecting your sleep, your work, or looking after your family?',
+    ],
+    resolve: {
+      advice: [
+        'Keep a short daily note for the next week: what you felt, when, and what you were doing. A pattern is often the answer on its own, and it makes any consultation far more productive.',
+        'Protect the basics while you work this out — regular sleep, regular meals, water, and daylight. A surprising amount of vague unwellness traces back to one of those.',
+        'Paracetamol at normal doses is safe for general aches.',
+      ],
+      expect: 'Give this a week. If there is a clear pattern or it has not settled, come back to me and we will take it further.',
+      comeBack: [
+        'you develop a fever that will not settle, or you are losing weight without trying',
+        'you find any lump, or notice blood anywhere it should not be',
+        'you are becoming too unwell to manage your normal day',
+        'it is no better after a week of this',
+      ],
+    },
+    escalateIf: ['weight', 'lump', 'blood', 'month', 'week', 'worse', 'cannot'],
+  },
 };
 
-function ruleBasedResponse(messages) {
-  const history = messages.filter((m) => m.role !== 'system');
-  const assistantCount = history.filter((m) => m.role === 'assistant').length;
-  const lastPatient = [...history].reverse().find((m) => m.role === 'user')?.content?.toLowerCase() || '';
-  const firstPatient = history.find((m) => m.role === 'user')?.content?.toLowerCase() || '';
+const EMERGENCY_REPLY =
+  'From what you have described, this needs attention right now — not an appointment. ' +
+  'Please call your emergency number (999, 112, or your local number) or get to the nearest ' +
+  'emergency department straight away. If someone is with you, ask them to go with you. ' +
+  'I am flagging this to a doctor on the platform at the same time.';
 
-  // Emergency detection
-  const emergencyPhrases = [
-    "can't breathe", "cannot breathe", "not breathing", "no breath",
-    "chest pain", "chest tightness", "heart attack",
-    "face drooping", "arm weakness", "can't speak", "slurred speech",
-    "unconscious", "passed out", "not waking",
-    "bleeding heavily", "won't stop bleeding",
-    "seizure", "fitting", "convuls",
+/**
+ * Did the patient say something that should stop self-care immediately?
+ *
+ * Delegates to services/redflags.js, which matches patterns rather than fixed
+ * phrases — "my face has started drooping" has to be caught as readily as
+ * "face drooping" — and which ignores anything the patient ruled out.
+ */
+function emergencyIn(text) {
+  return redflags.isEmergency(text);
+}
+
+function formatResolution(entry, category) {
+  const r = entry.resolve;
+  const lines = [
+    'Here is what I would do, and you should not need a doctor for this.',
+    '',
+    ...r.advice.map((a) => `• ${a}`),
+    '',
+    r.expect,
+    '',
+    'Come back to me, or see a doctor, if any of these happen:',
+    ...r.comeBack.map((c) => `• ${c}`),
+    '',
+    `RESOLVED: Self-care advice given for ${category.replace(/_/g, ' ')}. Safety-netting explained. Patient to return if symptoms persist beyond the stated window or any listed warning sign appears.`,
   ];
-  if (emergencyPhrases.some((p) => lastPatient.includes(p))) {
+  return lines.join('\n');
+}
+
+/**
+ * Runs the offline agent. Looks at the whole conversation each turn, which is
+ * what stops it re-asking something already answered.
+ */
+function offlineAgent(messages) {
+  const history = (messages || []).filter((m) => m.role !== 'system');
+  const patientTurns = history.filter((m) => m.role === 'user');
+  const agentTurns = history.filter((m) => m.role === 'assistant');
+  const allPatientText = patientTurns.map((m) => m.content).join(' ').toLowerCase();
+  const lastPatient = patientTurns[patientTurns.length - 1]?.content || '';
+
+  // 1. Emergency, checked on every turn
+  const flags = redflags.emergencyFlags(`${allPatientText} ${lastPatient}`);
+  if (flags.length) {
     return {
-      content: 'EMERGENCY: Based on what you have described, you need urgent medical attention right now. Please call emergency services — 999, 112, or your local emergency number — or get to your nearest emergency department immediately. Do not wait for a remote appointment.',
-      done: false,
+      reply: `EMERGENCY: ${EMERGENCY_REPLY}`,
+      phase: 'emergency',
+      escalate: true,
+      escalationReason: flags.map((f) => f.label).join('; '),
+      triageLevel: 'emergency',
     };
   }
 
-  // Opening message
-  if (assistantCount === 0) {
+  // 2. Opening
+  if (!agentTurns.length) {
     return {
-      content: "Hello, I'm here to help you get ready for your consultation. What has brought you in today?",
-      done: false,
+      reply:
+        "Hello, I'm Iris. Tell me what's going on in your own words — take as long as you need, " +
+        "and don't worry about getting it tidy. I'll help you sort it out, and I'll only bring " +
+        'a doctor in if this actually needs one.',
+      phase: 'listening',
+      escalate: false,
+      triageLevel: 'routine',
     };
   }
 
-  // Detect symptom type from first patient message
-  const category = detectSymptom(firstPatient || lastPatient);
-  const questions = SYMPTOM_QUESTIONS[category] || SYMPTOM_QUESTIONS.general;
+  const category = detectSymptom(patientTurns[0]?.content || lastPatient);
+  const entry = PLAYBOOK[category] || PLAYBOOK.general;
 
-  // We've already asked the opening + questions array
-  const qIndex = assistantCount - 1;
-
-  if (qIndex < questions.length) {
-    return { content: questions[qIndex], done: false };
+  // 3. Categories that are never worked through with advice alone
+  if (entry.escalateAlways) {
+    return {
+      reply:
+        `Thank you for telling me. ${entry.escalateAlways} I am passing this to a doctor now with ` +
+        'everything you have told me, so you will not have to explain it again. If it gets worse ' +
+        'while you wait — especially any breathlessness, sweating or pain spreading — treat it as an emergency.\n\n' +
+        `ESCALATE: ${entry.escalateAlways}`,
+      phase: 'escalated',
+      escalate: true,
+      escalationReason: entry.escalateAlways,
+      triageLevel: 'urgent',
+    };
   }
 
-  // Build summary
-  const patientAnswers = history
-    .filter((m) => m.role === 'user')
-    .map((m, i) => `${i === 0 ? 'Main complaint' : 'Follow-up'}: ${m.content}`)
-    .join('\n');
+  // 4. Something in what they said means self-care is not safe
+  // Negation-aware: a patient saying "no blood at all" was escalating
+  // themselves out of advice they could safely have had.
+  const trigger = (entry.escalateIf || []).find((k) => mentionsAffirmatively(allPatientText, k));
+  const askedEnough = agentTurns.length > 2;
+  if (trigger && askedEnough) {
+    const reason = `Patient reported "${trigger}" alongside ${category.replace(/_/g, ' ')} — beyond safe self-care advice.`;
+    return {
+      reply:
+        'Thank you — that last part changes things. What you have described needs a clinician to look ' +
+        'at properly rather than something I should advise on alone.\n\nI am passing this to a doctor with ' +
+        'a full summary of everything you have told me, so you will not have to repeat yourself. ' +
+        'A doctor will offer you a call — you will see it as an invitation and you can accept it or ask for a different time.\n\n' +
+        `ESCALATE: ${reason}`,
+      phase: 'escalated',
+      escalate: true,
+      escalationReason: reason,
+      triageLevel: 'urgent',
+    };
+  }
 
+  // 5. Ask the next question that has not effectively been answered
+  const questions = entry.ask || PLAYBOOK.general.ask;
+  const nextIndex = agentTurns.length - 1;   // minus the opening message
+  if (nextIndex < questions.length) {
+    // A short answer probably means they are still thinking — invite the rest.
+    const thin = lastPatient.trim().split(/\s+/).length <= 2 && patientTurns.length > 1;
+    const prefix = thin ? 'Take your time — there is no rush.\n\n' : '';
+    return { reply: prefix + questions[nextIndex], phase: 'gathering', escalate: false, triageLevel: 'routine' };
+  }
+
+  // 6. Resolve it
   return {
-    content: `Thank you for sharing all of that with me. I have everything I need to prepare your doctor.\n\nSUMMARY:\nChief complaint: ${history.find((m) => m.role === 'user')?.content || 'As described'}\nKey findings: ${patientAnswers.slice(0, 300)}\nTriage level: routine\n\nYour doctor will review this before your consultation begins. You can now continue to book your appointment.`,
-    done: true,
+    reply: formatResolution(entry, category),
+    phase: 'resolved',
+    escalate: false,
+    resolved: true,
+    triageLevel: 'routine',
+    advice: entry.resolve.advice,
+    comeBack: entry.resolve.comeBack,
   };
+}
+
+/** Reads the markers out of a model reply and turns them into state. */
+function interpret(reply) {
+  const text = reply || '';
+  if (/^\s*EMERGENCY:/m.test(text)) {
+    return { phase: 'emergency', escalate: true, resolved: false, triageLevel: 'emergency',
+             escalationReason: text.split(/EMERGENCY:/)[1]?.trim().slice(0, 400) || 'Emergency presentation' };
+  }
+  if (/^\s*ESCALATE:/m.test(text)) {
+    return { phase: 'escalated', escalate: true, resolved: false, triageLevel: 'urgent',
+             escalationReason: text.split(/ESCALATE:/)[1]?.trim().slice(0, 400) || 'Agent could not resolve' };
+  }
+  if (/^\s*RESOLVED:/m.test(text)) {
+    return { phase: 'resolved', escalate: false, resolved: true, triageLevel: 'routine' };
+  }
+  return { phase: 'gathering', escalate: false, resolved: false, triageLevel: 'routine' };
 }
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
 
-router.post('/triage', auth, async (req, res) => {
+/**
+ * POST /ai/agent
+ * The conversation endpoint. Returns the reply plus what it means, so the
+ * client never has to parse clinical intent out of prose.
+ */
+router.post('/agent', auth, async (req, res) => {
   try {
     const { messages } = req.body;
     if (!Array.isArray(messages)) return res.status(400).json({ error: 'messages array required' });
 
     const client = getClient();
-
     if (!client) {
-      const { content, done } = ruleBasedResponse(messages);
-      return res.json({ reply: content, done });
+      const out = offlineAgent(messages);
+      return res.json({ ...out, source: 'offline', done: out.resolved || out.escalate });
     }
+
+    // Tell the model what is circulating, so advice reflects now, not training time.
+    const signals = world.getSignals().slice(0, 6)
+      .map((s) => `- ${s.condition} (${s.region}, ${s.trend}): ${s.note}`).join('\n');
 
     const completion = await client.chat.completions.create({
       model: 'gpt-4o-mini',
-      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
-      max_tokens: 320,
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: `Currently circulating, relevant to your advice and your threshold for escalating:\n${signals}` },
+        ...messages,
+      ],
+      max_tokens: 700,
       temperature: 0.4,
     });
 
     const reply = completion.choices[0].message.content;
-    const done = reply.includes('SUMMARY:');
-    res.json({ reply, done });
+    const meaning = interpret(reply);
+    res.json({ reply, ...meaning, source: 'model', done: meaning.resolved || meaning.escalate });
   } catch (err) {
-    console.error('AI triage error:', err.message);
-    const { content, done } = ruleBasedResponse(req.body.messages || []);
-    res.json({ reply: content, done });
+    console.error('Iris agent error:', err.message);
+    const out = offlineAgent(req.body.messages || []);
+    res.json({ ...out, source: 'offline-fallback', done: out.resolved || out.escalate });
   }
 });
 
+/** Kept for the older triage screens. Same engine, legacy response shape. */
+router.post('/triage', auth, async (req, res) => {
+  try {
+    const { messages } = req.body;
+    if (!Array.isArray(messages)) return res.status(400).json({ error: 'messages array required' });
+    const client = getClient();
+    if (!client) {
+      const out = offlineAgent(messages);
+      return res.json({ reply: out.reply, done: out.resolved || out.escalate });
+    }
+    const completion = await client.chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
+      max_tokens: 600,
+      temperature: 0.4,
+    });
+    const reply = completion.choices[0].message.content;
+    const meaning = interpret(reply);
+    res.json({ reply, done: meaning.resolved || meaning.escalate });
+  } catch (err) {
+    const out = offlineAgent(req.body.messages || []);
+    res.json({ reply: out.reply, done: out.resolved || out.escalate });
+  }
+});
+
+/** POST /ai/summarize — the clinical briefing a doctor reads. */
 router.post('/summarize', auth, async (req, res) => {
   try {
     const { messages } = req.body;
     const client = getClient();
 
     if (!client) {
-      const userMessages = messages.filter((m) => m.role === 'user');
+      const userMessages = (messages || []).filter((m) => m.role === 'user');
       const chiefComplaint = userMessages[0]?.content || 'Not specified';
       const symptoms = userMessages.map((m) => m.content).join('. ');
+      const agentText = (messages || []).filter((m) => m.role === 'assistant').map((m) => m.content).join(' ');
       return res.json({
-        chiefComplaint,
-        duration: '',
-        character: '',
-        symptoms,
-        associatedSymptoms: '',
-        relevantHistory: '',
-        redFlags: '',
-        triageLevel: 'routine',
-        summary: `Patient presents with: ${chiefComplaint}. ${symptoms.slice(0, 200)}`,
+        chiefComplaint: chiefComplaint.slice(0, 200),
+        duration: '', character: '', symptoms,
+        associatedSymptoms: '', relevantHistory: '',
+        redFlags: /EMERGENCY:/.test(agentText) ? 'Emergency language detected in conversation' : '',
+        adviceGiven: (agentText.match(/•[^\n]+/g) || []).slice(0, 6).join(' '),
+        agentOutcome: /RESOLVED:/.test(agentText) ? 'resolved_by_agent' : /ESCALATE:|EMERGENCY:/.test(agentText) ? 'escalated' : 'in_progress',
+        triageLevel: /EMERGENCY:/.test(agentText) ? 'emergency' : /ESCALATE:/.test(agentText) ? 'urgent' : 'routine',
+        summary: `Patient presents with: ${chiefComplaint}. ${symptoms.slice(0, 300)}`,
       });
     }
 
@@ -277,16 +711,24 @@ router.post('/summarize', auth, async (req, res) => {
       messages: [
         {
           role: 'system',
-          content: 'Extract a structured medical triage summary from this patient conversation. Return JSON with these fields: chiefComplaint (string), duration (string), character (description of the symptom quality), symptoms (string), associatedSymptoms (string), aggravatingFactors (string), relievingFactors (string), impactOnLife (string), relevantHistory (string), redFlags (string or empty), triageLevel ("routine" or "urgent" or "emergency"), summary (2–3 sentence plain English summary written for a doctor, describing the clinical picture). Do NOT include any numeric severity score.',
+          content:
+            'Extract a structured clinical handover from this patient conversation with an AI agent. ' +
+            'Return JSON with: chiefComplaint, duration, character, symptoms, associatedSymptoms, ' +
+            'aggravatingFactors, relievingFactors, impactOnLife, relevantHistory, redFlags (string or empty), ' +
+            'adviceGiven (what the agent already told the patient to do — the doctor must not repeat it), ' +
+            'agentOutcome ("resolved_by_agent" | "escalated" | "in_progress"), ' +
+            'escalationReason (why a doctor is needed, or empty), ' +
+            'triageLevel ("routine"|"urgent"|"emergency"), ' +
+            'summary (2-3 sentences written for the doctor who is about to take this call). ' +
+            'No numeric severity score.',
         },
-        ...messages,
+        ...(messages || []),
       ],
       response_format: { type: 'json_object' },
-      max_tokens: 600,
+      max_tokens: 800,
     });
 
     const data = JSON.parse(completion.choices[0].message.content);
-    // Ensure no numeric severity leaks through
     delete data.severity;
     res.json(data);
   } catch (err) {
@@ -294,4 +736,13 @@ router.post('/summarize', auth, async (req, res) => {
   }
 });
 
+/** GET /ai/signals — what the agent and the queue currently know about. */
+router.get('/signals', auth, async (req, res) => {
+  res.json(world.getSignals().map(({ condition, region, trend, weight, note, source, fetchedAt }) =>
+    ({ condition, region, trend, weight, note, source, fetchedAt })));
+});
+
 module.exports = router;
+module.exports.offlineAgent = offlineAgent;
+module.exports.interpret = interpret;
+module.exports.emergencyIn = emergencyIn;

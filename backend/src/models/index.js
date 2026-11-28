@@ -3,7 +3,9 @@ require('dotenv').config();
 
 const sequelize = process.env.DATABASE_URL
   ? new Sequelize(process.env.DATABASE_URL, { dialect: 'postgres', logging: false })
-  : new Sequelize({ dialect: 'sqlite', storage: './telemedicine.db', logging: false });
+  // SQLITE_PATH lets a test run point at a throwaway file instead of the
+  // development database.
+  : new Sequelize({ dialect: 'sqlite', storage: process.env.SQLITE_PATH || './telemedicine.db', logging: false });
 
 // ─── User ─────────────────────────────────────────────────────────────────────
 const User = sequelize.define('User', {
@@ -194,6 +196,83 @@ const Payment = sequelize.define('Payment', {
   insuranceClaimed: { type: DataTypes.BOOLEAN, defaultValue: false },
 });
 
+
+// ─── CareRequest ──────────────────────────────────────────────────────────────
+// The entry point for every patient. A patient does not pick a doctor; they
+// leave a complaint, and the Iris agent works it. Only when the agent cannot
+// close the issue does this become a doctor's problem — which is why
+// `status` starts at `agent_active` and not at "booked".
+const CareRequest = sequelize.define('CareRequest', {
+  id:               { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  patientId:        { type: DataTypes.UUID, allowNull: false },
+  complaint:        { type: DataTypes.TEXT, allowNull: false },
+  chiefComplaint:   { type: DataTypes.STRING },
+  conversation:     { type: DataTypes.JSON, defaultValue: [] },
+  agentAdvice:      { type: DataTypes.TEXT },   // what the agent told them to do
+  agentSummary:     { type: DataTypes.TEXT },   // the clinical briefing
+  triageLevel:      { type: DataTypes.ENUM('routine','urgent','emergency'), defaultValue: 'routine' },
+  status: {
+    type: DataTypes.ENUM(
+      'agent_active',     // the agent is still working the problem
+      'resolved_by_agent',// closed without a doctor — the goal
+      'awaiting_doctor',  // escalated, no doctor has picked it up
+      'doctor_assigned',  // a doctor owns it
+      'closed',
+    ),
+    defaultValue: 'agent_active',
+  },
+  resolvedByAgent:  { type: DataTypes.BOOLEAN, defaultValue: false },
+  escalationReason: { type: DataTypes.TEXT },
+  assignedDoctorId: { type: DataTypes.UUID },
+  // Priority, recomputed by services/priority.js — never written by a client
+  priorityScore:    { type: DataTypes.FLOAT, defaultValue: 0 },
+  priorityBand:     { type: DataTypes.ENUM('critical','high','medium','low'), defaultValue: 'low' },
+  priorityReasons:  { type: DataTypes.JSON, defaultValue: [] },
+  worldContext:     { type: DataTypes.TEXT },  // what is circulating right now that matters here
+  scoredAt:         { type: DataTypes.DATE },
+  patientFeedback:  { type: DataTypes.STRING }, // 'helped' | 'did_not_help'
+});
+
+// ─── CallRequest ──────────────────────────────────────────────────────────────
+// A call is always offered by the clinician, never requested by the patient.
+// The patient's only moves are accept and decline; a decline is answered by
+// the system with a fresh time rather than by sending them back to a calendar.
+const CallRequest = sequelize.define('CallRequest', {
+  id:             { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  careRequestId:  { type: DataTypes.UUID },
+  patientId:      { type: DataTypes.UUID, allowNull: false },
+  doctorId:       { type: DataTypes.UUID, allowNull: false },
+  proposedAt:     { type: DataTypes.DATE, allowNull: false },
+  durationMinutes:{ type: DataTypes.INTEGER, defaultValue: 30 },
+  mode:           { type: DataTypes.ENUM('video','voice','text'), defaultValue: 'video' },
+  status:         { type: DataTypes.ENUM('pending','accepted','declined','expired','completed','cancelled'), defaultValue: 'pending' },
+  note:           { type: DataTypes.TEXT },
+  declineReason:  { type: DataTypes.TEXT },
+  // How many times the system has had to propose again after a decline
+  attempt:        { type: DataTypes.INTEGER, defaultValue: 1 },
+  autoProposed:   { type: DataTypes.BOOLEAN, defaultValue: false },
+  supersededById: { type: DataTypes.UUID },
+  appointmentId:  { type: DataTypes.UUID },
+  roomId:         { type: DataTypes.STRING },
+  respondedAt:    { type: DataTypes.DATE },
+});
+
+// ─── HealthSignal ─────────────────────────────────────────────────────────────
+// What is actually happening in the world right now — outbreaks, seasonal
+// surges, drug shortages. Refreshed in the background and folded into every
+// priority score, so "fever in a dengue surge" outranks "fever" on its own.
+const HealthSignal = sequelize.define('HealthSignal', {
+  id:         { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  condition:  { type: DataTypes.STRING, allowNull: false },
+  region:     { type: DataTypes.STRING, defaultValue: 'global' },
+  keywords:   { type: DataTypes.TEXT },     // comma-separated symptom terms to match on
+  trend:      { type: DataTypes.ENUM('surging','rising','steady','falling'), defaultValue: 'steady' },
+  weight:     { type: DataTypes.FLOAT, defaultValue: 0 },  // 0–30 added to a score
+  note:       { type: DataTypes.TEXT },
+  source:     { type: DataTypes.STRING },
+  fetchedAt:  { type: DataTypes.DATE },
+});
+
 // ─── Associations ─────────────────────────────────────────────────────────────
 User.hasOne(PatientProfile, { foreignKey: 'userId', as: 'patientProfile' });
 PatientProfile.belongsTo(User, { foreignKey: 'userId' });
@@ -213,10 +292,19 @@ User.hasMany(Vital, { foreignKey: 'patientId', as: 'vitals' });
 Consultation.hasMany(Prescription, { foreignKey: 'consultationId' });
 Consultation.hasMany(Referral, { foreignKey: 'consultationId' });
 
+CareRequest.belongsTo(User, { as: 'patient', foreignKey: 'patientId' });
+CareRequest.belongsTo(User, { as: 'assignedDoctor', foreignKey: 'assignedDoctorId' });
+User.hasMany(CareRequest, { as: 'careRequests', foreignKey: 'patientId' });
+
+CallRequest.belongsTo(User, { as: 'patient', foreignKey: 'patientId' });
+CallRequest.belongsTo(User, { as: 'doctor', foreignKey: 'doctorId' });
+CallRequest.belongsTo(CareRequest, { as: 'careRequest', foreignKey: 'careRequestId' });
+
 module.exports = {
   sequelize,
   User, PatientProfile, DoctorProfile,
   Availability, Appointment,
   Consultation, Message,
   Prescription, Referral, TestResult, Payment, Vital,
+  CareRequest, CallRequest, HealthSignal,
 };

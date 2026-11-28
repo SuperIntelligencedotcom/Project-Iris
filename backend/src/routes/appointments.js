@@ -3,11 +3,14 @@ const router = express.Router();
 const { v4: uuidv4 } = require('uuid');
 const { Op } = require('sequelize');
 const { Appointment, User, DoctorProfile, Availability, Payment } = require('../models');
-const { auth } = require('../middleware/auth');
+const { auth, requireClinician } = require('../middleware/auth');
 
 // GET /appointments/slots/:doctorId?date=YYYY-MM-DD
-// Returns available 30-min slots for a doctor on a given date
-router.get('/slots/:doctorId', auth, async (req, res) => {
+// Available slots for a clinician on a given date.
+// Clinician-only: a patient never picks a slot, so a patient never needs to
+// see one — and a patient enumerating a doctor's diary was leaking the
+// doctor's whereabouts for no benefit.
+router.get('/slots/:doctorId', auth, requireClinician, async (req, res) => {
   try {
     const { date } = req.query;
     if (!date) return res.status(400).json({ error: 'date required (YYYY-MM-DD)' });
@@ -79,10 +82,21 @@ router.get('/', auth, async (req, res) => {
   }
 });
 
-// POST /appointments — patient books a slot
-router.post('/', auth, async (req, res) => {
+/**
+ * POST /appointments — a clinician schedules a consultation.
+ *
+ * Patients do not book here. A patient's route to a call is: leave a
+ * complaint, let the Iris agent work it, and accept the offer a clinician
+ * sends (POST /calls, then PATCH /calls/:id/accept, which writes the
+ * appointment). Blocking this is what makes that the only path.
+ */
+router.post('/', auth, requireClinician, async (req, res) => {
   try {
-    const { doctorId, scheduledAt, consultationType, reason, symptoms, triageLevel } = req.body;
+    const { patientId, doctorId: bodyDoctorId, scheduledAt, consultationType, reason, symptoms, triageLevel } = req.body;
+    // A clinician books into their own diary unless an admin says otherwise.
+    const doctorId = req.user.role === 'admin' ? bodyDoctorId : req.user.id;
+    if (!patientId) return res.status(400).json({ error: 'patientId required' });
+    if (!doctorId) return res.status(400).json({ error: 'doctorId required' });
 
     // Lock check — ensure slot not already taken
     const conflict = await Appointment.findOne({
@@ -98,7 +112,7 @@ router.post('/', auth, async (req, res) => {
     const fee = doctor?.doctorProfile?.consultationFee || 0;
 
     const appointment = await Appointment.create({
-      patientId: req.user.id,
+      patientId,
       doctorId,
       scheduledAt: new Date(scheduledAt),
       consultationType: consultationType || 'video',
@@ -113,7 +127,7 @@ router.post('/', auth, async (req, res) => {
     if (fee > 0) {
       await Payment.create({
         appointmentId: appointment.id,
-        patientId: req.user.id,
+        patientId,
         doctorId,
         amount: fee,
         currency: doctor?.doctorProfile?.currency || 'USD',
@@ -140,6 +154,19 @@ router.patch('/:id', auth, async (req, res) => {
     const apt = await Appointment.findByPk(req.params.id);
     if (!apt) return res.status(404).json({ error: 'Appointment not found' });
 
+    // Anyone with a UUID could previously cancel or move anyone's appointment.
+    const involved = apt.patientId === req.user.id || apt.doctorId === req.user.id || req.user.role === 'admin';
+    if (!involved) return res.status(403).json({ error: 'Not your appointment' });
+
+    // A patient may cancel, and nothing else. Moving a time is the
+    // clinician's call, offered through /calls.
+    if (req.user.role === 'patient') {
+      const allowed = !status || status === 'cancelled';
+      if (!allowed || scheduledAt) {
+        return res.status(403).json({ error: 'Ask your doctor to change the time — they will send you a new call offer.' });
+      }
+    }
+
     const updates = {};
     if (status) updates.status = status;
     if (scheduledAt) updates.scheduledAt = new Date(scheduledAt);
@@ -152,18 +179,8 @@ router.patch('/:id', auth, async (req, res) => {
   }
 });
 
-// GET /appointments/doctors — list all verified doctors
-router.get('/doctors/list', auth, async (req, res) => {
-  try {
-    const doctors = await User.findAll({
-      where: { role: 'doctor', credentialStatus: 'approved' },
-      attributes: ['id','name','email','profilePhoto'],
-      include: [{ model: DoctorProfile, as: 'doctorProfile' }],
-    });
-    res.json(doctors);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+// The patient-facing doctor directory that used to live here has been
+// removed. Clinicians list clinicians at GET /doctors; patients do not list
+// clinicians at all.
 
 module.exports = router;
