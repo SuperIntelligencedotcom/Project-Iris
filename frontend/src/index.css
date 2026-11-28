@@ -1,5 +1,17 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f1f5f9; -webkit-font-smoothing: antialiased; }
-button:focus, input:focus, textarea:focus, select:focus { outline: 2px solid #1e40af; outline-offset: 2px; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; -webkit-font-smoothing: antialiased; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #1e3a5f; outline-offset: 2px; }
 input, textarea, select { font-family: inherit; }
+
 @keyframes spin { to { transform: rotate(360deg); } }
+@keyframes bounce {
+  0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+  40% { transform: scale(1); opacity: 1; }
+}
+
+@media (max-width: 768px) {
+  .sidebar-desktop { display: none !important; }
+}
+@media (min-width: 769px) {
+  .bottomnav-mobile { display: none !important; }
+}

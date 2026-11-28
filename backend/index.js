@@ -27,6 +27,7 @@ app.use('/api/prescriptions', require('./src/routes/prescriptions'));
 app.use('/api/referrals',     require('./src/routes/referrals'));
 app.use('/api/payments',      require('./src/routes/payments'));
 app.use('/api/admin',         require('./src/routes/admin'));
+app.use('/api/ai',            require('./src/routes/ai'));
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 
