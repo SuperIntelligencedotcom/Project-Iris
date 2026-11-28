@@ -273,6 +273,7 @@ Tokens live in **`frontend/src/theme.js`**; global styles and animations in
 follows.
 
 ### The ad
+<img width="1306" height="736" alt="Screenshot 2026-11-28 at 21 24 36" src="https://github.com/user-attachments/assets/43a910be-ab6d-4d46-9ebe-3913626ec49d" />
 
 **`frontend/src/components/DemoAd.js`** is a fifty-second narrated spot that
 plays in the page rather than loading a video file. Each scene is built from
