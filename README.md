@@ -40,44 +40,6 @@ week, up to four times before a human takes over.
 
 ---
 
-## Quick start
-
-```bash
-# 1. Backend
-cd backend
-npm install
-node seed.js        # builds the demo world (safe to re-run)
-npm run dev         # → http://localhost:5001
-
-# 2. Frontend, in a second terminal
-cd frontend
-npm install
-npm start           # → http://localhost:3000
-```
-
-No PostgreSQL needed: it falls back to SQLite automatically.
-
----
-
-## Seeing it without signing in
-
-Open **http://localhost:3000** for the front page and the ad, no account
-needed. For the call screens, **http://localhost:3000/demo**, or tap
-*"See an example call"* on the sign-in screen.
-
-Two walkthroughs run with no account, no second device, no camera and no
-microphone. The other person is scripted, so the screens can be demonstrated
-to anyone, anywhere:
-
-| | What it shows |
-|---|---|
-| **`/demo/video`** | Video consultation, self-view, live captions, mute and camera controls, chat panel, and the automatic drop to voice when the signal weakens |
-| **`/demo/phone`** | Phone consultation, voice waveform, speaker and mute, the same chat panel |
-
-Both ring, connect, run a real conversation, then show the end-of-call screen.
-
----
-
 ## Demo accounts
 <img width="1306" height="736" alt="Screenshot 2026-11-28 at 21 24 36" src="https://github.com/user-attachments/assets/42aad9a9-8ece-404e-af96-d76ad0af60b4" />
 
@@ -405,16 +367,6 @@ The frontend reads `REACT_APP_API_URL` and `REACT_APP_SOCKET_URL` from
 ---
 
 ## Tests
-
-```bash
-cd backend  && npm test     # 95 tests, access control, calls, the agent, evidence
-cd frontend && npm test     # 13 tests, render smoke tests
-```
-
-The backend suite is the one that matters. It holds the access boundary as
-executable rules, every assertion is a route that would otherwise quietly
-reopen a hole, plus the decline-and-re-propose loop and the agent resolving
-real presentations without a doctor.
 
 A few of them exist because they caught something:
 
