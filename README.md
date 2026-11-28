@@ -2,7 +2,7 @@
 
 **Care that starts with an answer.**
 
-Most health worries do not need an appointment — they need a straight answer
+Most health worries do not need an appointment they need a straight answer
 today. So Iris inverts the usual telemedicine shape: a patient does not browse
 doctors and does not pick a slot. They describe the problem, a clinical AI
 agent resolves what it safely can, and a clinician is brought in only when one
