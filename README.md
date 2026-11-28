@@ -1,4 +1,4 @@
-# Telemedicine
+# Iris
 
 Remote healthcare built for Africa — works on a weak signal, degrades
 gracefully, available in 6 languages.
