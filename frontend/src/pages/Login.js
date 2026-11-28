@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
-const STEPS = { PHONE: 'phone', OTP: 'otp', PROFILE: 'profile' };
+const STEPS = { PHONE: 'phone', PROFILE: 'profile' };
+const DEMO_OTP = '123456';
 
 export default function Login() {
   const { t } = useTranslation();
@@ -13,7 +14,6 @@ export default function Login() {
 
   const [step, setStep] = useState(STEPS.PHONE);
   const [phone, setPhone] = useState('');
-  const [otp, setOtp] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState('patient');
   const [specialization, setSpecialization] = useState('');
@@ -21,40 +21,27 @@ export default function Login() {
   const [credentialFile, setCredentialFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [isNewUser, setIsNewUser] = useState(false);
 
   const isMedical = ['doctor', 'nurse', 'health_worker'].includes(role);
 
-  const requestOTP = async (e) => {
+  // Phone submit → request OTP silently → auto-verify with demo code
+  const handlePhone = async (e) => {
     e.preventDefault();
     setError('');
-    if (!phone) return setError('Phone number is required');
+    if (!phone.trim()) return setError(t('enterPhone'));
     setLoading(true);
     try {
-      const res = await axios.post(`${API}/auth/request-otp`, { phone });
-      setIsNewUser(res.data.isNewUser);
-      setStep(STEPS.OTP);
-    } catch (err) {
-      setError(err.response?.data?.error || 'Failed to send OTP');
-    } finally {
-      setLoading(false);
-    }
-  };
+      const { data: reqData } = await axios.post(`${API}/auth/request-otp`, { phone: phone.trim() });
+      const { data: verData } = await axios.post(`${API}/auth/verify-otp`, { phone: phone.trim(), otp: DEMO_OTP });
 
-  const verifyOTP = async (e) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-    try {
-      const res = await axios.post(`${API}/auth/verify-otp`, { phone, otp });
-      if (isNewUser || !res.data.user.name || res.data.user.name === 'New User') {
+      if (reqData.isNewUser || !verData.user.name || verData.user.name === 'New User') {
         setStep(STEPS.PROFILE);
       } else {
-        login(res.data.token, res.data.user);
+        login(verData.token, verData.user);
         navigate('/dashboard');
       }
     } catch (err) {
-      setError(err.response?.data?.error || 'Invalid OTP');
+      setError(err.response?.data?.error || 'Something went wrong. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -63,26 +50,26 @@ export default function Login() {
   const completeProfile = async (e) => {
     e.preventDefault();
     setError('');
-    if (!name) return setError('Your name is required');
-    if (isMedical && !credentialFile) return setError('Please upload your medical credential');
+    if (!name.trim()) return setError(t('yourName'));
+    if (isMedical && !credentialFile) return setError(t('uploadCredential'));
     setLoading(true);
     try {
       const form = new FormData();
-      form.append('phone', phone);
-      form.append('name', name);
+      form.append('phone', phone.trim());
+      form.append('name', name.trim());
       form.append('role', role);
       form.append('language', localStorage.getItem('tele_lang') || 'en');
       if (specialization) form.append('specialization', specialization);
       if (licenseNumber) form.append('licenseNumber', licenseNumber);
       if (credentialFile) form.append('credential', credentialFile);
 
-      const res = await axios.post(`${API}/auth/complete-profile`, form, {
+      const { data } = await axios.post(`${API}/auth/complete-profile`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      login(res.data.token, res.data.user);
+      login(data.token, data.user);
       navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to save profile');
+      setError(err.response?.data?.error || 'Failed to save profile. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -91,7 +78,6 @@ export default function Login() {
   return (
     <div style={styles.bg}>
       <div style={styles.card}>
-        {/* Logo */}
         <div style={styles.logoWrap}>
           <span style={styles.logo}>🏥</span>
           <h1 style={styles.appName}>{t('appName')}</h1>
@@ -100,9 +86,9 @@ export default function Login() {
 
         {error && <div style={styles.error}>{error}</div>}
 
-        {/* Step 1: Phone */}
+        {/* Step 1: Phone number only */}
         {step === STEPS.PHONE && (
-          <form onSubmit={requestOTP} style={styles.form}>
+          <form onSubmit={handlePhone} style={styles.form}>
             <label style={styles.label}>{t('enterPhone')}</label>
             <div style={styles.phoneRow}>
               <span style={styles.phonePrefix}>+</span>
@@ -115,48 +101,36 @@ export default function Login() {
                 autoFocus
               />
             </div>
-            <p style={styles.hint}>Include country code. Example: 254 for Kenya, 234 for Nigeria.</p>
+            <p style={styles.hint}>{t('phoneHint')}</p>
             <button style={styles.btn} type="submit" disabled={loading}>
-              {loading ? '...' : t('sendOTP')}
+              {loading ? '...' : t('continue')}
             </button>
           </form>
         )}
 
-        {/* Step 2: OTP */}
-        {step === STEPS.OTP && (
-          <form onSubmit={verifyOTP} style={styles.form}>
-            <label style={styles.label}>{t('enterOTP')}</label>
-            <input
-              style={{ ...styles.input, textAlign: 'center', fontSize: 28, letterSpacing: 12, fontWeight: 700 }}
-              type="number"
-              placeholder="000000"
-              value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              maxLength={6}
-              autoFocus
-            />
-            <button style={styles.btn} type="submit" disabled={loading}>
-              {loading ? '...' : t('verify')}
-            </button>
-            <button style={styles.linkBtn} type="button" onClick={() => setStep(STEPS.PHONE)}>
-              ← Change number
-            </button>
-          </form>
-        )}
-
-        {/* Step 3: Profile */}
+        {/* Step 2: Name + role */}
         {step === STEPS.PROFILE && (
           <form onSubmit={completeProfile} style={styles.form}>
+            <button type="button" style={styles.backLink} onClick={() => { setStep(STEPS.PHONE); setError(''); }}>
+              ← {t('back')}
+            </button>
+
             <label style={styles.label}>{t('yourName')}</label>
-            <input style={styles.input} type="text" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+            <input
+              style={styles.input}
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoFocus
+            />
 
             <label style={styles.label}>{t('yourRole')}</label>
             <div style={styles.roleGrid}>
               {[
-                { value: 'patient', label: t('patient'), icon: '🧑' },
-                { value: 'doctor', label: t('doctor'), icon: '👨‍⚕️' },
-                { value: 'nurse', label: t('nurse'), icon: '👩‍⚕️' },
-                { value: 'health_worker', label: t('healthWorker'), icon: '🏥' },
+                { value: 'patient',      label: t('patient'),      icon: '🧑' },
+                { value: 'doctor',       label: t('doctor'),       icon: '👨‍⚕️' },
+                { value: 'nurse',        label: t('nurse'),        icon: '👩‍⚕️' },
+                { value: 'health_worker',label: t('healthWorker'), icon: '🏥' },
               ].map((r) => (
                 <button
                   key={r.value}
@@ -173,10 +147,21 @@ export default function Login() {
             {isMedical && (
               <>
                 <label style={styles.label}>{t('specialization')}</label>
-                <input style={styles.input} type="text" value={specialization} onChange={(e) => setSpecialization(e.target.value)} />
+                <input
+                  style={styles.input}
+                  type="text"
+                  value={specialization}
+                  onChange={(e) => setSpecialization(e.target.value)}
+                  placeholder={t('specializationPlaceholder')}
+                />
 
                 <label style={styles.label}>{t('licenseNumber')}</label>
-                <input style={styles.input} type="text" value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} />
+                <input
+                  style={styles.input}
+                  type="text"
+                  value={licenseNumber}
+                  onChange={(e) => setLicenseNumber(e.target.value)}
+                />
 
                 <label style={styles.label}>{t('uploadCredential')}</label>
                 <div
@@ -188,7 +173,7 @@ export default function Login() {
                   ) : (
                     <>
                       <span style={{ fontSize: 32 }}>📄</span>
-                      <span style={{ marginTop: 8, color: '#64748b' }}>Tap to upload credential</span>
+                      <span style={{ marginTop: 8, color: '#64748b' }}>{t('tapToUpload')}</span>
                     </>
                   )}
                   <input
@@ -199,7 +184,7 @@ export default function Login() {
                     onChange={(e) => setCredentialFile(e.target.files[0])}
                   />
                 </div>
-                <p style={styles.hint}>An admin will verify your credential. You'll be notified once approved.</p>
+                <p style={styles.hint}>{t('credentialHint')}</p>
               </>
             )}
 
@@ -222,12 +207,12 @@ const styles = {
   tagline: { color: '#64748b', fontSize: 14, margin: 0 },
   form: { display: 'flex', flexDirection: 'column', gap: 14 },
   label: { fontWeight: 600, color: '#334155', fontSize: 14 },
-  input: { padding: '14px 16px', borderRadius: 12, border: '2px solid #e2e8f0', fontSize: 16, outline: 'none', width: '100%', boxSizing: 'border-box', transition: 'border 0.2s' },
+  input: { padding: '14px 16px', borderRadius: 12, border: '2px solid #e2e8f0', fontSize: 16, outline: 'none', width: '100%', boxSizing: 'border-box' },
   phoneRow: { display: 'flex', alignItems: 'center', gap: 8 },
   phonePrefix: { fontSize: 20, fontWeight: 700, color: '#1e40af', paddingLeft: 4 },
   btn: { background: 'linear-gradient(135deg, #1e40af, #0d9488)', color: '#fff', border: 'none', borderRadius: 12, padding: '16px', fontSize: 16, fontWeight: 700, cursor: 'pointer', marginTop: 4 },
-  linkBtn: { background: 'none', border: 'none', color: '#1e40af', cursor: 'pointer', fontSize: 14, padding: '4px 0' },
-  error: { background: '#fee2e2', color: '#dc2626', borderRadius: 10, padding: '12px 16px', marginBottom: 12, fontSize: 14 },
+  backLink: { background: 'none', border: 'none', color: '#1e40af', cursor: 'pointer', fontSize: 14, padding: '0 0 4px', textAlign: 'left', fontWeight: 600 },
+  error: { background: '#fee2e2', color: '#dc2626', borderRadius: 10, padding: '12px 16px', marginBottom: 4, fontSize: 14 },
   hint: { color: '#94a3b8', fontSize: 12, margin: 0 },
   roleGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 },
   roleBtn: { display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '14px 8px', borderRadius: 12, border: '2px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', transition: 'all 0.2s' },

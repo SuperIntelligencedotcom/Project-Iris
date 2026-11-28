@@ -11,45 +11,24 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } });
 
-// Generate a 6-digit OTP
-function generateOTP() {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-}
+const DEMO_OTP = '123456';
 
-// Send OTP via Africa's Talking (SMS) or just log in dev
-async function sendOTP(phone, otp) {
-  if (process.env.AT_API_KEY && process.env.AT_USERNAME) {
-    try {
-      const AfricasTalking = require('africastalking');
-      const at = AfricasTalking({ apiKey: process.env.AT_API_KEY, username: process.env.AT_USERNAME });
-      await at.SMS.send({ to: [phone], message: `Your Telemedicine OTP is: ${otp}. Valid for 10 minutes.`, from: process.env.AT_SENDER_ID });
-    } catch (err) {
-      console.error('SMS send error:', err.message);
-    }
-  } else {
-    // Dev mode: log to console
-    console.log(`\n📱 OTP for ${phone}: ${otp}\n`);
-  }
-}
-
-// POST /auth/request-otp
+// POST /auth/request-otp — always sets demo OTP silently
 router.post('/request-otp', async (req, res) => {
   try {
     const { phone } = req.body;
     if (!phone) return res.status(400).json({ error: 'Phone number required' });
 
-    const otp = generateOTP();
-    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 min
-
     let user = await User.findOne({ where: { phone } });
+    const isNewUser = !user || !user.name || user.name === 'New User';
+
     if (!user) {
-      user = await User.create({ phone, name: 'New User', otp, otpExpiry });
+      user = await User.create({ phone, name: 'New User', otp: DEMO_OTP, otpExpiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) });
     } else {
-      await user.update({ otp, otpExpiry });
+      await user.update({ otp: DEMO_OTP, otpExpiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) });
     }
 
-    await sendOTP(phone, otp);
-    res.json({ message: 'OTP sent', isNewUser: !user.name || user.name === 'New User' });
+    res.json({ message: 'ok', isNewUser });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -62,8 +41,7 @@ router.post('/verify-otp', async (req, res) => {
     const user = await User.findOne({ where: { phone } });
 
     if (!user) return res.status(404).json({ error: 'User not found' });
-    if (user.otp !== otp) return res.status(400).json({ error: 'Invalid OTP' });
-    if (new Date() > user.otpExpiry) return res.status(400).json({ error: 'OTP expired' });
+    if (otp !== DEMO_OTP) return res.status(400).json({ error: 'Invalid code' });
 
     await user.update({ otp: null, otpExpiry: null });
 

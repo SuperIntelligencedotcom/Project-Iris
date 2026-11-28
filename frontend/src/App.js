@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import './i18n';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import LanguageSelect from './pages/LanguageSelect';
@@ -19,10 +18,18 @@ function ProtectedRoute({ children }) {
 
 function AppRoutes() {
   const { user } = useAuth();
-  const [langChosen, setLangChosen] = useState(!!localStorage.getItem('tele_lang'));
+  // showLangPicker: true on first ever visit; can be re-opened from any screen
+  const [showLangPicker, setShowLangPicker] = useState(!localStorage.getItem('tele_lang'));
 
-  if (!langChosen) {
-    return <LanguageSelect onSelect={() => setLangChosen(true)} />;
+  if (showLangPicker) {
+    const hasPreviousLang = !!localStorage.getItem('tele_lang');
+    return (
+      <LanguageSelect
+        onSelect={() => setShowLangPicker(false)}
+        // Back button only makes sense if a language was already chosen
+        onBack={hasPreviousLang ? () => setShowLangPicker(false) : undefined}
+      />
+    );
   }
 
   return (

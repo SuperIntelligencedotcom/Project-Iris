@@ -24,7 +24,7 @@ export default function ConsultRoom() {
   const [status, setStatus] = useState('connecting');
   const [showPrescription, setShowPrescription] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [isOffline] = useState(!navigator.onLine);
 
   const socketRef = useRef(null);
   const localVideoRef = useRef(null);

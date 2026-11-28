@@ -8,7 +8,7 @@ import { downloadPrescriptionPDF } from '../services/pdf';
 export default function PatientHistory() {
   const { patientId } = useParams();
   const { t } = useTranslation();
-  const { user, API } = useAuth();
+  const { API } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [expanded, setExpanded] = useState(null);
