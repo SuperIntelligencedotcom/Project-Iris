@@ -19,7 +19,7 @@ const {
   User, PatientProfile, DoctorProfile,
   Availability, Appointment,
   Consultation, Message,
-  Prescription, Referral, TestResult, Payment,
+  Prescription, Referral, TestResult, Payment, Vital,
 } = require('./src/models');
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -637,6 +637,25 @@ const THEMES = {
   },
 };
 
+// Baseline readings per clinical theme: [systolic, diastolic], sugar,
+// weight, heart rate, oxygen. Gently randomised per reading.
+const VITAL_PROFILES = {
+  cardiometabolic:   { bp: [148, 92], sugar: 7.8, weight: 88, hr: 76, spo2: 97 },
+  respiratory:       { bp: [118, 76], sugar: 5.1, weight: 64, hr: 86, spo2: 95 },
+  respiratoryChronic:{ bp: [132, 80], sugar: 5.4, weight: 61, hr: 88, spo2: 93 },
+  musculoskeletal:   { bp: [126, 80], sugar: 5.3, weight: 79, hr: 72, spo2: 98 },
+  acuteInfection:    { bp: [116, 72], sugar: 4.9, weight: 68, hr: 94, spo2: 98 },
+  antenatal:         { bp: [112, 70], sugar: 4.6, weight: 67, hr: 82, spo2: 99 },
+  dermatology:       { bp: [128, 82], sugar: 5.6, weight: 84, hr: 74, spo2: 98 },
+  mentalHealth:      { bp: [120, 78], sugar: 5.0, weight: 62, hr: 80, spo2: 98 },
+  paediatric:        { bp: [100, 64], sugar: 4.8, weight: 24, hr: 98, spo2: 97 },
+  endocrine:         { bp: [122, 78], sugar: 5.2, weight: 73, hr: 64, spo2: 98 },
+};
+
+function bpStatus(sys)  { return sys >= 140 ? 'high' : sys >= 130 ? 'watch' : 'normal'; }
+function sugarStatus(v) { return v >= 7.0 ? 'high' : v >= 6.0 ? 'watch' : 'normal'; }
+function spo2Status(v)  { return v < 94 ? 'low' : v < 96 ? 'watch' : 'normal'; }
+
 const PHARMACIES = [
   { pharmacyName: 'Nairobi West Pharmacy',   pharmacyAddress: 'Ngong Road, Nairobi, Kenya' },
   { pharmacyName: 'HealthPlus Pharmacy',     pharmacyAddress: 'Allen Avenue, Ikeja, Lagos, Nigeria' },
@@ -1065,6 +1084,57 @@ async function seed() {
 
   await Payment.bulkCreate(payments);
   console.log(`✅  ${payments.length} payments`);
+
+  // ── Vitals — a readable trend, not a single number ──────────────────────
+  const vitals = [];
+  PATIENTS.forEach((pt) => {
+    const base = VITAL_PROFILES[pt.theme] || VITAL_PROFILES.musculoskeletal;
+    // Twelve readings over the last ~12 weeks, drifting slightly better,
+    // so the charts show treatment doing something.
+    for (let i = 11; i >= 0; i--) {
+      const when = daysAgo(i * 7 + between(0, 2));
+      const improve = (11 - i) / 11;          // 0 at the oldest, 1 at the newest
+      const jitter = () => (rnd() - 0.5) * 2;
+
+      const sys = Math.round(base.bp[0] - improve * 8 + jitter() * 5);
+      const dia = Math.round(base.bp[1] - improve * 4 + jitter() * 3);
+      vitals.push({
+        id: id(), patientId: uid[pt.key], kind: 'blood_pressure',
+        value: sys, secondary: dia, display: `${sys}/${dia}`, unit: 'mmHg',
+        status: bpStatus(sys), recordedAt: when, recordedBy: 'patient',
+      });
+
+      const sugar = Number((base.sugar - improve * 0.7 + jitter() * 0.4).toFixed(1));
+      vitals.push({
+        id: id(), patientId: uid[pt.key], kind: 'blood_sugar',
+        value: sugar, display: `${sugar}`, unit: 'mmol/L',
+        status: sugarStatus(sugar), recordedAt: when, recordedBy: 'patient',
+      });
+
+      const weight = Number((base.weight - improve * 2 + jitter()).toFixed(1));
+      vitals.push({
+        id: id(), patientId: uid[pt.key], kind: 'weight',
+        value: weight, display: `${weight}`, unit: 'kg',
+        status: 'normal', recordedAt: when, recordedBy: 'patient',
+      });
+
+      const hr = Math.round(base.hr + jitter() * 4);
+      vitals.push({
+        id: id(), patientId: uid[pt.key], kind: 'heart_rate',
+        value: hr, display: `${hr}`, unit: 'bpm',
+        status: hr > 100 ? 'watch' : 'normal', recordedAt: when, recordedBy: 'patient',
+      });
+
+      const spo2 = Math.round(base.spo2 + improve * 1 + jitter());
+      vitals.push({
+        id: id(), patientId: uid[pt.key], kind: 'oxygen',
+        value: spo2, display: `${spo2}`, unit: '%',
+        status: spo2Status(spo2), recordedAt: when, recordedBy: 'clinician',
+      });
+    }
+  });
+  await Vital.bulkCreate(vitals);
+  console.log(`✅  ${vitals.length} vital readings`);
 
   // ── What you can log in as ──────────────────────────────────────────────
   const line = '━'.repeat(62);

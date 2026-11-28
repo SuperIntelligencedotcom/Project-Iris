@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const path = require('path');
-const { User, PatientProfile, Consultation, Prescription, Referral, TestResult, Payment, Appointment } = require('../models');
+const { User, PatientProfile, Consultation, Prescription, Referral, TestResult, Payment, Appointment, Vital } = require('../models');
 const { auth } = require('../middleware/auth');
 
 const upload = multer({
@@ -133,6 +133,58 @@ router.post('/me/test-results', auth, upload.single('file'), async (req, res) =>
 });
 
 // GET /patients/:patientId — doctor views a patient
+/**
+ * GET /patients/me/vitals
+ *
+ * Latest reading of each kind, plus the series behind it so the dashboard
+ * can draw a trend rather than a lone number.
+ */
+router.get('/me/vitals', auth, async (req, res) => {
+  try {
+    const rows = await Vital.findAll({
+      where: { patientId: req.user.id },
+      order: [['recordedAt', 'ASC']],
+    });
+
+    const byKind = {};
+    rows.forEach((v) => {
+      (byKind[v.kind] = byKind[v.kind] || []).push({
+        value: v.value, secondary: v.secondary, display: v.display,
+        status: v.status, recordedAt: v.recordedAt,
+      });
+    });
+
+    const LABELS = {
+      blood_pressure: { label: 'Blood pressure', unit: 'mmHg' },
+      blood_sugar:    { label: 'Blood sugar',    unit: 'mmol/L' },
+      weight:         { label: 'Weight',         unit: 'kg' },
+      heart_rate:     { label: 'Heart rate',     unit: 'bpm' },
+      oxygen:         { label: 'Oxygen',         unit: '%' },
+      temperature:    { label: 'Temperature',    unit: '°C' },
+    };
+
+    res.json(Object.entries(byKind).map(([kind, series]) => {
+      const latest = series[series.length - 1];
+      const previous = series[series.length - 2];
+      return {
+        kind,
+        label: LABELS[kind]?.label || kind,
+        unit: LABELS[kind]?.unit || '',
+        display: latest.display,
+        status: latest.status,
+        // Which way it is moving, so the tile can say so in words
+        direction: !previous ? 'steady'
+          : latest.value > previous.value ? 'up'
+          : latest.value < previous.value ? 'down' : 'steady',
+        recordedAt: latest.recordedAt,
+        series: series.map((s) => ({ v: s.value, at: s.recordedAt })),
+      };
+    }));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/:patientId', auth, async (req, res) => {
   try {
     const patient = await User.findByPk(req.params.patientId, {

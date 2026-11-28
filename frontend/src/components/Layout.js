@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Home, Calendar, FileText, CreditCard, User, LogOut,
-  Stethoscope, Users, ClipboardList, ChevronLeft, Menu, X, Pill,
+  Stethoscope, Users, ClipboardList, ChevronLeft, Menu, X, Pill, ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -16,6 +16,12 @@ const PATIENT_NAV = [
   { path: '/records',       icon: FileText,      label: 'My notes' },
   { path: '/payments',      icon: CreditCard,    label: 'Payments' },
   { path: '/profile',       icon: User,          label: 'My details' },
+];
+
+const ADMIN_NAV = [
+  { path: '/dashboard', icon: Home,          label: 'Overview' },
+  { path: '/admin',     icon: ShieldCheck,   label: 'Approvals' },
+  { path: '/profile',   icon: User,          label: 'My details' },
 ];
 
 const DOCTOR_NAV = [
@@ -33,7 +39,9 @@ export default function Layout({ children, title, back }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const isDoctor = ['doctor', 'nurse', 'health_worker'].includes(user?.role);
-  const nav = isDoctor ? DOCTOR_NAV : PATIENT_NAV;
+  const isAdmin = user?.role === 'admin';
+  // The admin was being shown the patient menu — "My medicines" and all.
+  const nav = isAdmin ? ADMIN_NAV : isDoctor ? DOCTOR_NAV : PATIENT_NAV;
 
   const handleLogout = () => {
     if (window.confirm('Sign out? You can sign back in any time.')) logout();

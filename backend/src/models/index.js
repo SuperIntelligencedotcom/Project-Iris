@@ -162,6 +162,23 @@ const TestResult = sequelize.define('TestResult', {
   date:           { type: DataTypes.DATEONLY },
 });
 
+// ─── Vital ────────────────────────────────────────────────────────────────────
+// Readings a patient records at home or a clinician takes during a call.
+// Stored one row per reading so the dashboard can show a trend, not just
+// the latest number.
+const Vital = sequelize.define('Vital', {
+  id:            { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  patientId:     { type: DataTypes.UUID, allowNull: false },
+  kind:          { type: DataTypes.ENUM('blood_pressure','blood_sugar','weight','heart_rate','oxygen','temperature'), allowNull: false },
+  value:         { type: DataTypes.FLOAT },      // the number we chart
+  secondary:     { type: DataTypes.FLOAT },      // diastolic, for blood pressure
+  display:       { type: DataTypes.STRING },     // "142/88"
+  unit:          { type: DataTypes.STRING },
+  status:        { type: DataTypes.ENUM('normal','watch','high','low'), defaultValue: 'normal' },
+  recordedAt:    { type: DataTypes.DATE, allowNull: false },
+  recordedBy:    { type: DataTypes.STRING, defaultValue: 'patient' },
+});
+
 // ─── Payment ──────────────────────────────────────────────────────────────────
 const Payment = sequelize.define('Payment', {
   id:              { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
@@ -192,6 +209,7 @@ Appointment.belongsTo(User, { as: 'doctor', foreignKey: 'doctorId' });
 Consultation.belongsTo(User, { as: 'patient', foreignKey: 'patientId' });
 Consultation.belongsTo(User, { as: 'doctor', foreignKey: 'doctorId' });
 Consultation.hasMany(Message, { foreignKey: 'consultationId' });
+User.hasMany(Vital, { foreignKey: 'patientId', as: 'vitals' });
 Consultation.hasMany(Prescription, { foreignKey: 'consultationId' });
 Consultation.hasMany(Referral, { foreignKey: 'consultationId' });
 
@@ -200,5 +218,5 @@ module.exports = {
   User, PatientProfile, DoctorProfile,
   Availability, Appointment,
   Consultation, Message,
-  Prescription, Referral, TestResult, Payment,
+  Prescription, Referral, TestResult, Payment, Vital,
 };
