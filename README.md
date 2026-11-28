@@ -83,10 +83,9 @@ Enter the phone number and tap **Continue**, no code needed. Every account
 has history behind it. `node seed.js` prints this list with live counts.
 
 ### Patients
+<img width="1306" height="736" alt="Screenshot 2026-11-28 at 21 24 36" src="https://github.com/user-attachments/assets/42aad9a9-8ece-404e-af96-d76ad0af60b4" />
 
 | Name | Phone | What their account shows |
-
-<img width="1306" height="736" alt="Screenshot 2026-11-28 at 21 24 36" src="https://github.com/user-attachments/assets/42aad9a9-8ece-404e-af96-d76ad0af60b4" />
 
 |---|---|---|
 | James Mwangi | `+254712000001` | Deepest history, hypertension + Type 2 diabetes, repeat prescriptions, HbA1c and lipid results, bills. **Has a call offer waiting**, and a case Iris escalated |
