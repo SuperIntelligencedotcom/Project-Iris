@@ -84,6 +84,8 @@ Enter the phone number and tap **Continue**, no code needed. Every account
 has history behind it. `node seed.js` prints this list with live counts.
 
 ### Patients
+
+
 | Name | Phone | What their account shows |
 
 |---|---|---|
