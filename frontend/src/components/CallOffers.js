@@ -24,7 +24,7 @@ const when = (iso) => {
 /**
  * Call invitations, patient side.
  *
- * A patient cannot request a call — the two buttons here are the whole of
+ * A patient cannot request a call, the two buttons here are the whole of
  * their control over it. Declining does not open a calendar: the system comes
  * straight back with another time. After four declines, a tracked callback
  * task is created and the patient is told exactly when to expect the call.
@@ -105,7 +105,7 @@ export default function CallOffers({ offers, onChange, compact }) {
             <div style={s.who}>
               <span style={s.avatar}>{offer.doctor?.name?.replace(/^Dr\.?\s*/i, '')?.[0]?.toUpperCase() || 'D'}</span>
               <span style={{ minWidth: 0, flex: 1 }}>
-                <span style={s.name}>Dr. {offer.doctor?.name?.replace(/^Dr\.?\s*/i, '') || '—'}</span>
+                <span style={s.name}>Dr. {offer.doctor?.name?.replace(/^Dr\.?\s*/i, '') || ''}</span>
                 <span style={s.spec}>{offer.doctor?.doctorProfile?.specialization || 'General practice'}</span>
               </span>
             </div>
@@ -159,7 +159,7 @@ export default function CallOffers({ offers, onChange, compact }) {
                 {offer.doctor?.name?.replace(/^Dr\.?\s*/i, '')?.[0]?.toUpperCase() || 'D'}
               </span>
               <span style={{ minWidth: 0, flex: 1 }}>
-                <span style={s.name}>Dr. {offer.doctor?.name?.replace(/^Dr\.?\s*/i, '') || '—'}</span>
+                <span style={s.name}>Dr. {offer.doctor?.name?.replace(/^Dr\.?\s*/i, '') || ''}</span>
                 <span style={s.spec}>{when(offer.proposedAt)} · {word}</span>
               </span>
             </div>

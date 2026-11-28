@@ -17,7 +17,7 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 },
 });
 
-// GET /patients/me — full profile
+// GET /patients/me, full profile
 router.get('/me', auth, async (req, res) => {
   try {
     const user = await User.findByPk(req.user.id, {
@@ -30,7 +30,7 @@ router.get('/me', auth, async (req, res) => {
   }
 });
 
-// PATCH /patients/me — update personal details
+// PATCH /patients/me, update personal details
 router.patch('/me', auth, async (req, res) => {
   try {
     const { name, email, language, consentGiven } = req.body;
@@ -49,7 +49,7 @@ router.patch('/me', auth, async (req, res) => {
   }
 });
 
-// PATCH /patients/me/profile — update medical profile
+// PATCH /patients/me/profile, update medical profile
 router.patch('/me/profile', auth, async (req, res) => {
   try {
     const fields = ['dateOfBirth','gender','address','emergencyContact','emergencyPhone',
@@ -72,7 +72,7 @@ router.patch('/me/profile', auth, async (req, res) => {
   }
 });
 
-// GET /patients/me/records — full medical records
+// GET /patients/me/records, full medical records
 router.get('/me/records', auth, async (req, res) => {
   try {
     const consultations = await Consultation.findAll({
@@ -117,7 +117,7 @@ router.get('/me/payments', auth, async (req, res) => {
   }
 });
 
-// POST /patients/me/test-results — patient uploads test result
+// POST /patients/me/test-results, patient uploads test result
 router.post('/me/test-results', auth, upload.single('file'), async (req, res) => {
   try {
     const { testName, result, date, consultationId } = req.body;
@@ -136,7 +136,7 @@ router.post('/me/test-results', auth, upload.single('file'), async (req, res) =>
   }
 });
 
-// GET /patients/:patientId — doctor views a patient
+// GET /patients/:patientId, doctor views a patient
 /**
  * GET /patients/me/vitals
  *
@@ -204,7 +204,7 @@ router.get('/:patientId', auth, canReadPatient, async (req, res) => {
   }
 });
 
-// GET /patients/:patientId/full-history — doctor views full history
+// GET /patients/:patientId/full-history, doctor views full history
 router.get('/:patientId/full-history', auth, canReadPatient, async (req, res) => {
   try {
     const consultations = await Consultation.findAll({

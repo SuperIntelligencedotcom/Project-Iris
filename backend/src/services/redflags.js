@@ -1,5 +1,5 @@
 /**
- * Red flags — one source of truth.
+ * Red flags, one source of truth.
  *
  * Both the agent (which must stop talking and say "go now") and the priority
  * engine (which must put that person at the top of the queue) need to spot the
@@ -9,7 +9,7 @@
  *
  * Patterns here are regexes rather than literals, because patients do not
  * phrase things in the order a keyword list expects. Every match is checked
- * for negation first — "no chest pain" is the most common phrase in a triage
+ * for negation first"no chest pain" is the most common phrase in a triage
  * transcript and must never light up a queue.
  */
 
@@ -17,7 +17,7 @@ const { matchesAffirmatively } = require('./negation');
 
 /**
  * @typedef {{ label: string, points: number, emergency: boolean, patterns: RegExp[] }} Flag
- * `points` feeds the priority score (0–45). `emergency` means the agent stops
+ * `points` feeds the priority score (0 to 45). `emergency` means the agent stops
  * the conversation and tells the patient to seek care now.
  */
 const FLAGS = [

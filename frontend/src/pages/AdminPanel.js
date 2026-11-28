@@ -219,6 +219,7 @@ function Kpi({ Icon, label, value, change, prefix = '', loading }) {
         <span style={st.kpiLabel}>{label}</span>
       </div>
       <div style={st.kpiValue}>
+        {loading ? '' : `${prefix}${(value ?? 0).toLocaleString()}`}
         {loading ? '—' : typeof value === 'number'
           ? `${prefix}${value.toLocaleString()}`
           : (value ?? '—')}

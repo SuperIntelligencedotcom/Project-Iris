@@ -36,7 +36,7 @@ export default function Login() {
       .catch(() => setDemoAccounts([]));
   }, [API]);
 
-  // Sign straight in as one of them — no typing, no code.
+  // Sign straight in as one of them, no typing, no code.
   const signInAs = async (account) => {
     setError('');
     setSigningInAs(account.phone);
@@ -115,7 +115,7 @@ export default function Login() {
 
         {error && <div style={styles.error}>{error}</div>}
 
-        {/* Step 1 — demo accounts first, because picking a name is the
+        {/* Step 1, demo accounts first, because picking a name is the
             path that actually works; typing a number is the fallback. */}
         {step === STEPS.PHONE && (
           <form onSubmit={handlePhone} style={styles.form}>
@@ -276,7 +276,7 @@ export default function Login() {
                   <input
                     id="cred-upload"
                     type="file"
-                    accept="image/*,.pdf"
+                    accept="image/*.pdf"
                     style={{ display: 'none' }}
                     onChange={(e) => setCredentialFile(e.target.files[0])}
                   />

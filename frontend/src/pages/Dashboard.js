@@ -108,7 +108,7 @@ export default function Dashboard() {
             <div key={c.id} style={styles.consultCard} onClick={() => navigate(`/consult/${c.id}`)}>
               <div style={styles.consultInfo}>
                 <div style={styles.consultTitle}>
-                  {user?.role === 'patient' ? `Dr. ${c.doctor?.name || '—'}` : c.patient?.name || '—'}
+                  {user?.role === 'patient' ? `Dr. ${c.doctor?.name || ''}` : c.patient?.name || ''}
                 </div>
                 <div style={styles.consultDate}>{new Date(c.createdAt).toLocaleDateString()}</div>
               </div>

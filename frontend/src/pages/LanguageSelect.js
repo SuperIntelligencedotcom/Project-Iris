@@ -19,7 +19,7 @@ export default function LanguageSelect({ onSelect, onBack, languageContext }) {
 
   return (
     <div style={styles.overlay}>
-      {/* Back button — always shown, top-left */}
+      {/* Back button, always shown, top-left */}
       {onBack && (
         <button style={styles.backBtn} onClick={onBack}>
           <ArrowLeft size={15} strokeWidth={2.2} /> {t('ui.back')}

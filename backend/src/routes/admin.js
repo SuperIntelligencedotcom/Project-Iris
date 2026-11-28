@@ -3,7 +3,7 @@ const router = express.Router();
 const { User, Appointment, Payment, Consultation, DoctorProfile, sequelize } = require('../models');
 const { auth, requireRole } = require('../middleware/auth');
 
-// GET /admin/pending-credentials — list all medical staff awaiting verification
+// GET /admin/pending-credentials, list all medical staff awaiting verification
 router.get('/pending-credentials', auth, requireRole('admin'), async (req, res) => {
   try {
     const users = await User.findAll({
@@ -18,7 +18,7 @@ router.get('/pending-credentials', auth, requireRole('admin'), async (req, res) 
   }
 });
 
-// PATCH /admin/verify/:userId — approve or reject credential
+// PATCH /admin/verify/:userId, approve or reject credential
 router.patch('/verify/:userId', auth, requireRole('admin'), async (req, res) => {
   try {
     const { status } = req.body; // 'approved' or 'rejected'
@@ -35,7 +35,7 @@ router.patch('/verify/:userId', auth, requireRole('admin'), async (req, res) => 
   }
 });
 
-// GET /admin/users — all users
+// GET /admin/users, all users
 router.get('/users', auth, requireRole('admin'), async (req, res) => {
   try {
     const users = await User.findAll({ attributes: { exclude: ['otp', 'otpExpiry'] } });
@@ -85,7 +85,7 @@ router.get('/stats', auth, requireRole('admin'), async (req, res) => {
     const paid = payments.filter((p) => p.status === 'paid');
     const revenue = paid.reduce((sum, p) => sum + (p.amount || 0), 0);
 
-    // Specialty split — what the donut shows
+    // Specialty split, what the donut shows
     const specCounts = {};
     appointments.forEach((a) => {
       const prof = docProfiles.find((d) => d.userId === a.doctorId);

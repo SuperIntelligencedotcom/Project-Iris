@@ -90,7 +90,7 @@ export default function Appointments() {
                 </div>
                 <div style={s.apptInfo}>
                   <div style={s.apptPerson}>
-                    {isDoctor ? a.patient?.name : `Dr. ${a.doctor?.name || '—'}`}
+                    {isDoctor ? a.patient?.name : `Dr. ${a.doctor?.name || ''}`}
                   </div>
                   {!isDoctor && <div style={s.apptSpec}>{a.doctor?.doctorProfile?.specialization || 'General'}</div>}
                   <div style={s.apptDetails}>

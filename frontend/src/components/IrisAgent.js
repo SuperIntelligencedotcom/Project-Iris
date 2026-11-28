@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Send, Mic, Square, AlertTriangle, CheckCircle2, Volume2, VolumeX,
   MessageSquare, Stethoscope, Sparkles, RotateCcw, ChevronRight, Hand,
-  Phone, MapPin, WifiOff,
+  Phone, MapPin, WifiOff, ShieldCheck, Check,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -20,7 +20,7 @@ import { c, grad, iris, tone, radius, shadow } from '../theme';
  *
  * 1. It does not interrupt. The microphone stays open through pauses, shows a
  *    live transcript so the patient can see they are being heard, and submits
- *    only after a long, visible, cancellable countdown — or when the patient
+ *    only after a long, visible, cancellable countdown, or when the patient
  *    presses the button themselves. While the agent is talking, there is an
  *    always-available "Let me speak" control that stops it mid-sentence.
  *
@@ -43,6 +43,11 @@ export default function IrisAgent({ careRequestId, initialComplaint, initialMess
   const [outcome, setOutcome] = useState(null);     // 'resolved' | 'escalated' | 'emergency'
   const [escalationReason, setEscalationReason] = useState('');
   const [summary, setSummary] = useState(null);
+  // The structured resolution: the advice with its basis, and what was ruled
+  // out. Rendered as its own section rather than buried in the prose, because
+  // "why you do not need a doctor" is the part a patient wants to weigh.
+  const [resolution, setResolution] = useState(null);
+  const [showEvidence, setShowEvidence] = useState(false);
   const [saving, setSaving] = useState(false);
   const [queued, setQueued] = useState(false);
   const [profile, setProfile] = useState(null);
@@ -94,7 +99,7 @@ export default function IrisAgent({ careRequestId, initialComplaint, initialMess
     setSpeaking(false);
   }, [ttsOn]);
 
-  /** Stop the agent talking. Available at all times — this is the barge-in. */
+  /** Stop the agent talking. Available at all times, this is the barge-in. */
   const hush = useCallback(() => {
     speakerRef.current?.cancel();
     setSpeaking(false);
@@ -144,10 +149,36 @@ export default function IrisAgent({ careRequestId, initialComplaint, initialMess
       } else if (data.escalate) {
         setOutcome('escalated');
         setEscalationReason(data.escalationReason || '');
-        finishUp(next, { escalate: true, escalationReason: data.escalationReason, triageLevel: data.triageLevel });
+        finishUp(next, {
+          escalate: true,
+          escalationReason: data.escalationReason,
+          triageLevel: data.triageLevel,
+          // Why it was escalated, and whether a check vetoed it, so the
+          // clinician sees the reasoning and not just the outcome.
+          verification: data.verification || null,
+          safetyBlockers: data.blockers || [],
+          agentCategory: data.category || '',
+          adviceIds: data.vetoedAdviceIds || [],
+        });
       } else if (data.resolved) {
         setOutcome('resolved');
-        finishUp(next, { resolve: true, triageLevel: 'routine' });
+        setResolution({
+          evidence: data.evidence || [],
+          proof: data.proof || [],
+          expect: data.expect || '',
+          comeBack: data.comeBack || [],
+          category: data.category || '',
+          adviceIds: data.adviceIds || [],
+        });
+        finishUp(next, {
+          resolve: true,
+          triageLevel: 'routine',
+          adviceIds: data.adviceIds || [],
+          adviceEvidence: data.evidence || [],
+          rulingOut: data.proof || [],
+          agentCategory: data.category || '',
+          verification: data.verification || null,
+        });
       }
     } catch {
       // A server error is not the same as no signal: keep the turn local
@@ -182,7 +213,7 @@ export default function IrisAgent({ careRequestId, initialComplaint, initialMess
   }, [API, careRequestId]);
 
   /** On an outcome: get the clinical briefing, then save everything. */
-  const finishUp = useCallback(async (conversation, extra) => {
+  const finishUp = useCallback(async (conversation, extra = {}) => {
     setSaving(true);
     let brief = null;
     try {
@@ -251,9 +282,8 @@ export default function IrisAgent({ careRequestId, initialComplaint, initialMess
         setMicError(
           code === 'not-allowed'
             ? 'The microphone is blocked. Allow microphone access in your browser, or type instead.'
-            : 'The microphone stopped working. You can carry on by typing.',
-        );
-      },
+            : 'The microphone stopped working. You can carry on by typing.');
+      }
     });
 
     return () => listenerRef.current?.stop();
@@ -275,7 +305,7 @@ export default function IrisAgent({ careRequestId, initialComplaint, initialMess
     if (text) submit(text);
   };
 
-  /** "I have not finished" — cancel the countdown and keep the mic open. */
+  /** "I have not finished", cancel the countdown and keep the mic open. */
   const keepTalking = () => {
     setCountdown(null);
     listenerRef.current?.start({ reset: false });
@@ -359,6 +389,7 @@ export default function IrisAgent({ careRequestId, initialComplaint, initialMess
         <h2 style={s.emergencyTitle}>{t('flow.agent.emergencyTitle')}</h2>
         <p style={s.emergencyBody}>{last || t('flow.agent.emergencyText')}</p>
 
+
         <div style={s.emergencyNumbers}>
           <a style={s.emergencyCall} href={`tel:${number}`}>
             <Phone size={17} /> {t('flow.agent.call')} · {number}
@@ -400,28 +431,101 @@ export default function IrisAgent({ careRequestId, initialComplaint, initialMess
           {resolved ? <CheckCircle2 size={26} color="#fff" /> : <Stethoscope size={26} color="#fff" />}
         </div>
         <h2 style={s.resultTitle}>
-          {resolved ? 'Sorted — no doctor needed' : 'Passing you to a doctor'}
+          {resolved ? 'Sorted, no doctor needed' : 'Passing you to a doctor'}
         </h2>
         <p style={s.resultSub}>
           {resolved
-            ? 'Here is your plan. Keep this — you can come back to it any time.'
+            ? 'Here is your plan. Keep this, you can come back to it any time.'
             : 'This one does need a clinician. You do not have to book anything or explain it again.'}
         </p>
 
-        <div style={s.resultCard}>
-          {last.split('\n').filter(Boolean).map((line, i) => (
-            <p key={i} style={line.trim().startsWith('•') ? s.bullet : s.resultLine}>
-              {line.replace(/^•\s*/, '')}
-            </p>
-          ))}
-        </div>
+        {/* Why you do not need a doctor. This is the part that has to be
+            convincing, so it leads rather than sitting at the bottom. */}
+        {resolved && resolution?.proof?.length > 0 && (
+          <div style={s.proofCard}>
+            <div style={s.proofHead}>
+              <ShieldCheck size={15} strokeWidth={2.2} />
+              What I checked, and why I am not worried
+            </div>
+            {resolution.proof.map((line, i) => (
+              <p key={i} style={s.proofLine}>{line}</p>
+            ))}
+          </div>
+        )}
+
+        {/* The advice, each item with its basis. Collapsed by default so the
+            plan reads cleanly, but one tap away, because a patient told they
+            do not need a doctor is entitled to see the reasoning. */}
+        {resolved && resolution?.evidence?.length > 0 ? (
+          <div style={s.resultCard}>
+            {resolution.evidence.map((item) => (
+              <div key={item.id} style={s.adviceItem}>
+                <div style={s.adviceClaim}>
+                  <Check size={14} color={tone.steady.fill} strokeWidth={3} style={{ flexShrink: 0, marginTop: 3 }} />
+                  <span>{item.claim}</span>
+                </div>
+                {showEvidence && (
+                  <div style={s.adviceWhy}>
+                    <p style={s.whyLine}><span style={s.whyLabel}>Why</span> {item.because}</p>
+                    <p style={s.whyLine}>
+                      <span style={s.whyLabel}>Basis</span> {item.strengthWord}
+                      {item.source?.verified && (
+                        <>
+                          {' '}
+                          {item.source.url ? (
+                            <a href={item.source.url} target="_blank" rel="noreferrer" style={s.citation}>
+                              {item.source.body}: {item.source.ref}
+                            </a>
+                          ) : (
+                            <span style={s.citationPlain}>{item.source.body}: {item.source.ref}</span>
+                          )}
+                        </>
+                      )}
+                    </p>
+                    {item.caveat && (
+                      <p style={s.caveat}><AlertTriangle size={11} strokeWidth={2.4} /> {item.caveat}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+
+            <button data-compact style={s.evidenceToggle} onClick={() => setShowEvidence((v) => !v)}>
+              {showEvidence ? 'Hide the reasoning' : 'Show me why, and what this is based on'}
+            </button>
+
+            {resolution.expect && (
+              <div style={s.expectBox}>
+                <span style={s.expectLabel}>What to expect</span>
+                {resolution.expect}
+              </div>
+            )}
+
+            {resolution.comeBack?.length > 0 && (
+              <div style={s.netBox}>
+                <span style={s.netLabel}>Come back if any of this happens</span>
+                {resolution.comeBack.map((n, i) => (
+                  <p key={i} style={s.netLine}>{n}</p>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div style={s.resultCard}>
+            {last.split('\n').filter(Boolean).map((line, i) => (
+              <p key={i} style={line.trim().startsWith('•') ? s.bullet : s.resultLine}>
+                {line.replace(/^•\s*/, '')}
+              </p>
+            ))}
+          </div>
+        )}
 
         {!resolved && (
           <div style={s.handover}>
             <div style={s.handoverLabel}>What happens next</div>
             <ol style={s.steps}>
               <li style={s.step}>A doctor sees your case in their list, ranked by how urgent it is.</li>
-              <li style={s.step}>They read everything you told me before they call — you will not repeat yourself.</li>
+              <li style={s.step}>They read everything you told me before they call, you will not repeat yourself.</li>
               <li style={s.step}>They send you a call invitation. Accept it, or decline and we will find another time for you.</li>
             </ol>
             {escalationReason && <p style={s.handoverWhy}>Reason passed on: {escalationReason}</p>}
@@ -447,8 +551,7 @@ export default function IrisAgent({ careRequestId, initialComplaint, initialMess
         <div style={s.chooseIcon}><Sparkles size={26} color="#fff" strokeWidth={2} /></div>
         <h2 style={s.chooseTitle}>Talk to Iris first</h2>
         <p style={s.chooseText}>
-          Iris is a clinical AI agent. Most problems it can sort out with you there and then —
-          no appointment, no waiting. If yours needs a doctor, it will pass you straight to one
+          Iris is a clinical AI agent. Most problems it can sort out with you there and then, no appointment, no waiting. If yours needs a doctor, it will pass you straight to one
           with everything you have said, and a doctor will offer you a call.
         </p>
 
@@ -497,7 +600,7 @@ export default function IrisAgent({ careRequestId, initialComplaint, initialMess
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={s.headerName}>Iris</div>
           <div style={s.headerState}>
-            {listening ? 'Listening — take your time'
+            {listening ? 'Listening, take your time'
               : speaking ? 'Speaking'
               : thinking ? 'Thinking'
               : isVoice ? 'Ready when you are' : 'Type whenever you are ready'}
@@ -606,7 +709,7 @@ export default function IrisAgent({ careRequestId, initialComplaint, initialMess
             <>
               <div style={s.voiceHint}>
                 {listening
-                  ? 'Say as much as you want. Pauses are fine — I will wait.'
+                  ? 'Say as much as you want. Pauses are fine. I will wait.'
                   : speaking
                     ? 'Tap "Let me speak" above to cut in at any point.'
                     : 'Tap the microphone when you are ready.'}
@@ -628,7 +731,7 @@ export default function IrisAgent({ careRequestId, initialComplaint, initialMess
               </div>
               <div style={s.voiceFoot}>
                 {listening ? (
-                  <button data-compact style={s.linkBtn} onClick={stopListening}>I have finished — send it</button>
+                  <button data-compact style={s.linkBtn} onClick={stopListening}>I have finished, send it</button>
                 ) : (
                   <button data-compact style={s.linkBtn} onClick={() => { listenerRef.current?.stop(); setListening(false); setMode('type'); }}>
                     or type instead
@@ -646,11 +749,11 @@ export default function IrisAgent({ careRequestId, initialComplaint, initialMess
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
-              // Enter sends, shift+enter makes a new line — and a half-written
+              // Enter sends, shift+enter makes a new line, and a half-written
               // thought is never submitted by the app's own timer.
               if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(input); }
             }}
-            placeholder="Write as much as you like — there is no limit and nothing gets cut off…"
+            placeholder="Write as much as you like, there is no limit and nothing gets cut off…"
             rows={3}
             disabled={thinking}
             autoFocus
@@ -759,6 +862,27 @@ const s = {
   resultTitle: { fontSize: 21, fontWeight: 800, color: c.ink, margin: '0 0 6px', letterSpacing: '-0.02em', textAlign: 'center' },
   resultSub: { fontSize: 14, color: c.muted, textAlign: 'center', maxWidth: 420, margin: '0 0 20px', lineHeight: 1.6 },
   resultCard: { width: '100%', background: c.canvas, border: `1px solid ${c.line}`, borderRadius: radius.md, padding: '18px 20px', marginBottom: 16 },
+
+  proofCard: { width: '100%', background: tone.steady.wash, border: `1px solid ${tone.steady.line}`, borderRadius: radius.md, padding: '16px 19px', marginBottom: 14 },
+  proofHead: { display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 750, color: tone.steady.text, textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 11 },
+  proofLine: { fontSize: 14, color: c.body, lineHeight: 1.6, margin: '0 0 8px', paddingLeft: 13, position: 'relative' },
+
+  adviceItem: { paddingBottom: 13, marginBottom: 13, borderBottom: `1px solid ${c.lineSoft}` },
+  adviceClaim: { display: 'flex', gap: 9, fontSize: 14.5, color: c.ink, fontWeight: 600, lineHeight: 1.55 },
+  adviceWhy: { marginTop: 9, marginLeft: 23, paddingLeft: 12, borderLeft: `2px solid ${c.accentLine}` },
+  whyLine: { fontSize: 13, color: c.muted, lineHeight: 1.6, margin: '0 0 5px' },
+  whyLabel: { display: 'inline-block', fontSize: 10, fontWeight: 750, textTransform: 'uppercase', letterSpacing: '0.07em', color: c.accentInk, marginRight: 6 },
+  citation: { color: c.accent, fontWeight: 650, textDecoration: 'underline', textUnderlineOffset: 2 },
+  citationPlain: { color: c.inkSoft, fontWeight: 650 },
+  caveat: { display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12.5, color: tone.high.text, background: tone.high.wash, border: `1px solid ${tone.high.line}`, borderRadius: radius.sm, padding: '8px 11px', lineHeight: 1.5, margin: '7px 0 0' },
+
+  evidenceToggle: { background: 'none', border: 'none', color: c.accent, fontSize: 13, fontWeight: 700, cursor: 'pointer', padding: '4px 0', textDecoration: 'underline', textUnderlineOffset: 3 },
+
+  expectBox: { marginTop: 14, padding: '12px 14px', background: '#fff', border: `1px solid ${c.line}`, borderRadius: radius.sm, fontSize: 13.5, color: c.body, lineHeight: 1.6 },
+  expectLabel: { display: 'block', fontSize: 10, fontWeight: 750, textTransform: 'uppercase', letterSpacing: '0.07em', color: c.faint, marginBottom: 5 },
+  netBox: { marginTop: 10, padding: '12px 14px', background: tone.critical.wash, border: `1px solid ${tone.critical.line}`, borderRadius: radius.sm },
+  netLabel: { display: 'block', fontSize: 10, fontWeight: 750, textTransform: 'uppercase', letterSpacing: '0.07em', color: tone.critical.text, marginBottom: 6 },
+  netLine: { fontSize: 13, color: c.body, lineHeight: 1.55, margin: '0 0 5px' },
   resultLine: { fontSize: 14.5, color: c.body, lineHeight: 1.65, margin: '0 0 10px' },
   bullet: { fontSize: 14.5, color: c.body, lineHeight: 1.65, margin: '0 0 9px', paddingLeft: 18, position: 'relative' },
   handover: { width: '100%', background: c.accentWash, border: `1px solid ${c.accentLine}`, borderRadius: radius.md, padding: '16px 20px', marginBottom: 14 },

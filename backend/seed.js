@@ -1,11 +1,11 @@
 /**
- * Seed script — builds a full, realistic demo world.
+ * Seed script, builds a full, realistic demo world.
  *
  *   node seed.js
  *
  * Safe to re-run: it drops and rebuilds everything each time.
  *
- * The aim is that EVERY demo account looks lived-in — a doctor logging in
+ * The aim is that EVERY demo account looks lived-in, a doctor logging in
  * sees a real day's clinic list, and a patient sees their own history,
  * medicines, bills and results. Core records for the headline accounts are
  * written by hand so they read like genuine notes; the surrounding breadth
@@ -23,6 +23,8 @@ const {
   CareRequest, CallRequest,
 } = require('./src/models');
 const priority = require('./src/services/priority');
+const { detectSymptom } = require('./src/routes/ai');
+const evidence = require('./src/services/evidence');
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const id = () => uuidv4();
@@ -71,7 +73,7 @@ const DOCTORS = [
     key: 'fatima', name: 'Fatima Ibrahim', phone: '+234800000003',
     email: 'fatima.ibrahim@telemedicine.demo', role: 'nurse', language: 'en',
     specialization: 'Paediatric Nursing & Child Health',
-    qualifications: 'BNSc (University of Lagos), MSc Paediatric Nursing (UCH Ibadan), Registered Nurse — NMCN',
+    qualifications: 'BNSc (University of Lagos), MSc Paediatric Nursing (UCH Ibadan), Registered Nurse, NMCN',
     registrationNo: 'NG-NRS-07741', experience: 8, fee: 10,
     languages: 'English, Hausa, Fulfulde', rating: 4.7, totalConsults: 215,
     bio: 'Registered paediatric nurse with extensive experience in child health and immunisation programmes across northern Nigeria.',
@@ -107,7 +109,7 @@ const DOCTORS = [
     bio: 'Psychiatrist in Addis Ababa working on access to mental health care outside the capital. Interest in anxiety, depression and perinatal mental health.',
     hours: { start: '09:00', end: '17:00', slot: 45 },
   },
-  // Awaiting approval — gives the admin panel something real to act on
+  // Awaiting approval, gives the admin panel something real to act on
   {
     key: 'lerato', name: 'Dr. Lerato Molefe', phone: '+27830000007',
     email: 'lerato.molefe@telemedicine.demo', role: 'doctor', language: 'en',
@@ -116,7 +118,7 @@ const DOCTORS = [
     qualifications: 'MBChB (University of Cape Town), DCH (SA)',
     registrationNo: 'ZA-MED-61882', experience: 6, fee: 16,
     languages: 'English, Setswana', rating: 0, totalConsults: 0,
-    bio: 'Paediatrician in Mahikeng. Application submitted — awaiting credential review.',
+    bio: 'Paediatrician in Mahikeng. Application submitted, awaiting credential review.',
     hours: { start: '08:00', end: '16:00', slot: 30 },
   },
   {
@@ -139,7 +141,7 @@ const PATIENTS = [
     address: '14 Ngong Road, Nairobi, Kenya',
     emergencyContact: 'Grace Mwangi (Wife)', emergencyPhone: '+254712000011',
     bloodType: 'O+',
-    allergies: 'Penicillin — causes hives and facial swelling',
+    allergies: 'Penicillin, causes hives and facial swelling',
     existingConditions: 'Hypertension (diagnosed 2019), Type 2 Diabetes (diagnosed 2021)',
     currentMedications: 'Amlodipine 5mg once daily, Metformin 500mg twice daily with meals, Aspirin 75mg once daily',
     previousOperations: 'Appendectomy (2010, Kenyatta National Hospital)',
@@ -172,7 +174,7 @@ const PATIENTS = [
     emergencyContact: 'Mariama Diallo (Sister)', emergencyPhone: '+224622000013',
     bloodType: 'B+',
     allergies: 'Sulfonamides (rash), Ibuprofen (gastric upset)',
-    existingConditions: 'Chronic lower back pain — L4/L5 disc herniation confirmed on MRI 2022',
+    existingConditions: 'Chronic lower back pain, L4/L5 disc herniation confirmed on MRI 2022',
     currentMedications: 'Paracetamol 1g as needed, Diclofenac gel topically',
     previousOperations: 'None',
     relevantHistory: 'Manual labourer, lifts heavy loads daily. Back pain significantly limits mobility. No family history of serious illness.',
@@ -202,7 +204,7 @@ const PATIENTS = [
     emergencyContact: 'Peter Achieng (Husband)', emergencyPhone: '+254733000015',
     bloodType: 'O-',
     allergies: 'None known',
-    existingConditions: 'Pregnant — 26 weeks, first pregnancy. Mild iron deficiency.',
+    existingConditions: 'Pregnant, 26 weeks, first pregnancy. Mild iron deficiency.',
     currentMedications: 'Folic acid 5mg once daily, Ferrous sulphate 200mg once daily, Calcium supplement',
     previousOperations: 'None',
     relevantHistory: 'First pregnancy, planned. Nearest maternity unit is 40km away, which makes remote antenatal checks valuable. Non-smoker.',
@@ -262,7 +264,7 @@ const PATIENTS = [
     key: 'hawa', name: 'Hawa Sesay', phone: '+23276000009', email: 'hawa.sesay@demo.com',
     language: 'en', dob: '2017-08-09', gender: 'Female',
     address: 'Wilkinson Road, Freetown, Sierra Leone',
-    emergencyContact: 'Isatu Sesay (Mother) — account held by guardian', emergencyPhone: '+23276000019',
+    emergencyContact: 'Isatu Sesay (Mother), account held by guardian', emergencyPhone: '+23276000019',
     bloodType: 'A+',
     allergies: 'None known',
     existingConditions: 'Childhood asthma (diagnosed 2022). Otherwise well, immunisations up to date.',
@@ -314,8 +316,8 @@ const THEMES = {
       'BP 136/84 mmHg. Weight stable. No peripheral oedema. Fundi show no retinopathy.',
     ],
     diagnosis: [
-      'Hypertension — adequately controlled on current treatment\nType 2 Diabetes — glycaemic control acceptable',
-      'Hypertension — above target, dose adjustment required\nType 2 Diabetes — stable',
+      'Hypertension, adequately controlled on current treatment\nType 2 Diabetes, glycaemic control acceptable',
+      'Hypertension, above target, dose adjustment required\nType 2 Diabetes, stable',
     ],
     plan: [
       'Continue Amlodipine 5mg and Metformin 500mg twice daily. Home blood pressure twice daily for two weeks. Reduce added salt. Walk 30 minutes, five days a week.',
@@ -332,11 +334,11 @@ const THEMES = {
       [{ name: 'Amlodipine', dose: '10mg', frequency: 'Once daily in the morning', duration: '3 months', quantity: '90 tablets' },
        { name: 'Metformin', dose: '500mg', frequency: 'Twice daily with meals', duration: '3 months', quantity: '180 tablets' }],
     ],
-    instructions: 'Take the blood pressure tablet at the same time each morning. Take Metformin with breakfast and with your evening meal — never on an empty stomach. Drink water through the day. Come back sooner if you get chest pain, bad headaches or blurred vision.',
+    instructions: 'Take the blood pressure tablet at the same time each morning. Take Metformin with breakfast and with your evening meal, never on an empty stomach. Drink water through the day. Come back sooner if you get chest pain, bad headaches or blurred vision.',
     tests: [
       { testName: 'HbA1c (Glycated Haemoglobin)', result: 'HbA1c 7.4% (57 mmol/mol). Target below 7.0% (53 mmol/mol). Improved from 8.1% three months ago. Continue current treatment and lifestyle measures.' },
-      { testName: 'Urea & Electrolytes', result: 'Sodium 139 mmol/L. Potassium 4.2 mmol/L. Creatinine 86 µmol/L. eGFR 88 ml/min. Kidney function normal — safe to continue Metformin.' },
-      { testName: 'Lipid Profile', result: 'Total cholesterol 5.4 mmol/L. LDL 3.3 mmol/L. HDL 1.1 mmol/L. Triglycerides 1.9 mmol/L. LDL above target for his risk — consider a statin.' },
+      { testName: 'Urea & Electrolytes', result: 'Sodium 139 mmol/L. Potassium 4.2 mmol/L. Creatinine 86 µmol/L. eGFR 88 ml/min. Kidney function normal, safe to continue Metformin.' },
+      { testName: 'Lipid Profile', result: 'Total cholesterol 5.4 mmol/L. LDL 3.3 mmol/L. HDL 1.1 mmol/L. Triglycerides 1.9 mmol/L. LDL above target for his risk, consider a statin.' },
     ],
   },
 
@@ -352,27 +354,27 @@ const THEMES = {
       'Heart rate 88 and irregular. BP 118/76. Chest clear today. No ankle swelling. Thyroid not enlarged.',
     ],
     diagnosis: [
-      'Asthma — poorly controlled, preventer treatment needs stepping up',
-      'Paroxysmal atrial fibrillation — suspected, needs ECG confirmation\nAsthma — currently stable',
+      'Asthma, poorly controlled, preventer treatment needs stepping up',
+      'Paroxysmal atrial fibrillation, suspected, needs ECG confirmation\nAsthma, currently stable',
     ],
     plan: [
       'Start Beclometasone 200mcg twice daily as a preventer. Continue Salbutamol for relief only. Inhaler technique checked with a spacer. Written asthma action plan given. Review in two weeks.',
       'Urgent ECG at the nearest facility. Echocardiogram and 24-hour monitor arranged. Avoid caffeine. Refer to cardiology if confirmed.',
     ],
     notes: [
-      'Technique was the main problem — she was not shaking the inhaler or holding her breath afterwards. Demonstrated and practised together on the call.',
+      'Technique was the main problem, she was not shaking the inhaler or holding her breath afterwards. Demonstrated and practised together on the call.',
       'Anxious about the symptoms. Explained what atrial fibrillation is. Advised to attend emergency care for chest pain or fainting.',
     ],
     meds: [
       [{ name: 'Beclometasone inhaler', dose: '200mcg', frequency: 'Two puffs twice daily, morning and night', duration: '3 months', quantity: '1 inhaler (200 doses)' },
-       { name: 'Salbutamol inhaler', dose: '100mcg', frequency: 'Two puffs when wheezy — relief only', duration: '3 months', quantity: '1 inhaler' }],
+       { name: 'Salbutamol inhaler', dose: '100mcg', frequency: 'Two puffs when wheezy, relief only', duration: '3 months', quantity: '1 inhaler' }],
       [{ name: 'Salbutamol inhaler', dose: '100mcg', frequency: 'Two puffs up to four times daily when needed', duration: '2 months', quantity: '1 inhaler' }],
     ],
-    instructions: 'Use the brown preventer inhaler every morning and every night, even on good days — it is what keeps the attacks away. The blue one is only for when you are wheezy. Rinse your mouth after the brown inhaler. If you need the blue inhaler more than three times a week, contact us.',
+    instructions: 'Use the brown preventer inhaler every morning and every night, even on good days, it is what keeps the attacks away. The blue one is only for when you are wheezy. Rinse your mouth after the brown inhaler. If you need the blue inhaler more than three times a week, contact us.',
     tests: [
       { testName: 'ECG Report', result: 'Irregularly irregular rhythm, rate 88 bpm. P waves absent. Narrow QRS. Consistent with atrial fibrillation. No acute ischaemic change. QTc 420ms. Outpatient cardiology review recommended.' },
-      { testName: 'Peak Flow Diary (2 weeks)', result: 'Best 390 L/min, worst 280 L/min. Morning dip of 22% — significant variability, in keeping with inadequately controlled asthma. Improving since the preventer was started.' },
-      { testName: 'Full Blood Count', result: 'Haemoglobin 10.8 g/dL (low). MCV 76 fL (low). Ferritin 9 µg/L (low). Iron deficiency anaemia — continue iron and recheck in eight weeks.' },
+      { testName: 'Peak Flow Diary (2 weeks)', result: 'Best 390 L/min, worst 280 L/min. Morning dip of 22%, significant variability, in keeping with inadequately controlled asthma. Improving since the preventer was started.' },
+      { testName: 'Full Blood Count', result: 'Haemoglobin 10.8 g/dL (low). MCV 76 fL (low). Ferritin 9 µg/L (low). Iron deficiency anaemia, continue iron and recheck in eight weeks.' },
     ],
   },
 
@@ -387,8 +389,8 @@ const THEMES = {
       'Moving more freely. Straight leg raise now 70° on the left. Power and reflexes normal in both legs.',
     ],
     diagnosis: [
-      'Lumbar disc herniation L4/L5 with left-sided sciatica — acute flare',
-      'Lumbar disc herniation L4/L5 — improving with conservative treatment',
+      'Lumbar disc herniation L4/L5 with left-sided sciatica, acute flare',
+      'Lumbar disc herniation L4/L5, improving with conservative treatment',
     ],
     plan: [
       'Relative rest for three to five days, then gentle movement. Paracetamol 1g four times daily. Diclofenac 50mg twice daily with food for five days. Physiotherapy referral. Avoid heavy lifting. Return immediately if bladder or bowel control changes.',
@@ -396,14 +398,14 @@ const THEMES = {
     ],
     notes: [
       'The 2022 MRI was reviewed and fits the current picture. Explained that most disc problems settle with conservative care over six to eight weeks. Red flags spelled out clearly.',
-      'Good progress. Genuinely reassured. Work is the main obstacle — a letter was offered for lighter duties.',
+      'Good progress. Genuinely reassured. Work is the main obstacle, a letter was offered for lighter duties.',
     ],
     meds: [
       [{ name: 'Paracetamol', dose: '1000mg (1g)', frequency: 'Four times daily, every six hours', duration: '7 days', quantity: '28 tablets' },
        { name: 'Diclofenac', dose: '50mg', frequency: 'Twice daily with food', duration: '5 days', quantity: '10 tablets' },
        { name: 'Diclofenac gel 1%', dose: 'Thin layer to the painful area', frequency: 'Three times daily', duration: '10 days', quantity: '1 tube (50g)' }],
     ],
-    instructions: 'Always take Diclofenac with food to protect your stomach. Do not take more than four Paracetamol doses in 24 hours. Stop the Diclofenac and contact us if you get stomach pain. Keep moving gently — complete bed rest makes back pain worse, not better.',
+    instructions: 'Always take Diclofenac with food to protect your stomach. Do not take more than four Paracetamol doses in 24 hours. Stop the Diclofenac and contact us if you get stomach pain. Keep moving gently, complete bed rest makes back pain worse, not better.',
     tests: [
       { testName: 'Lumbar Spine MRI (2022, re-reviewed)', result: 'Posterolateral disc herniation at L4/L5 with impingement of the left L5 nerve root. No spinal cord compression. No bony destruction. Findings unchanged and consistent with current symptoms.' },
     ],
@@ -419,7 +421,7 @@ const THEMES = {
       'Temperature 38.1°C. Tonsils enlarged with exudate both sides. Tender neck glands. Chest clear. No rash.',
       'Temperature normal. Throat settled. Glands smaller. Looks well.',
     ],
-    diagnosis: ['Acute bacterial tonsillitis', 'Resolving tonsillitis — recovering as expected'],
+    diagnosis: ['Acute bacterial tonsillitis', 'Resolving tonsillitis, recovering as expected'],
     plan: [
       'Amoxicillin 500mg three times daily for seven days. Paracetamol for pain and fever. Plenty of fluids. Rest. Return if swallowing becomes difficult, breathing changes or the fever persists beyond 48 hours on treatment.',
       'No further antibiotics needed. Expect energy to return over the next week or two. Return if the fever comes back.',
@@ -432,7 +434,7 @@ const THEMES = {
       [{ name: 'Amoxicillin', dose: '500mg', frequency: 'Three times daily', duration: '7 days', quantity: '21 capsules' },
        { name: 'Paracetamol', dose: '500mg', frequency: 'Two tablets up to four times daily when needed', duration: '7 days', quantity: '32 tablets' }],
     ],
-    instructions: 'Finish every single antibiotic capsule, even once you feel better — stopping early lets the infection come back. Take Paracetamol for pain and fever. Drink plenty of water. Come back the same day if you cannot swallow fluids.',
+    instructions: 'Finish every single antibiotic capsule, even once you feel better, stopping early lets the infection come back. Take Paracetamol for pain and fever. Drink plenty of water. Come back the same day if you cannot swallow fluids.',
     tests: [
       { testName: 'Throat Swab (Culture)', result: 'Group A Streptococcus isolated. Sensitive to penicillin, amoxicillin and erythromycin. Resistant to none of the agents tested.' },
       { testName: 'Full Blood Count', result: 'White cells 13.9 ×10⁹/L (raised), neutrophils 10.1 ×10⁹/L. Haemoglobin 14.2 g/dL. Platelets normal. Picture of a bacterial infection.' },
@@ -440,7 +442,7 @@ const THEMES = {
   },
 
   antenatal: {
-    reasons: ['Routine antenatal check — 26 weeks', 'Antenatal review and iron result', 'Swollen ankles in pregnancy'],
+    reasons: ['Routine antenatal check, 26 weeks', 'Antenatal review and iron result', 'Swollen ankles in pregnancy'],
     symptoms: [
       'Baby moving well. Some ankle swelling at the end of the day. Occasional heartburn after meals.',
       'Feeling tired but well. No bleeding, no fluid loss, no headaches or visual change.',
@@ -451,11 +453,11 @@ const THEMES = {
     ],
     diagnosis: [
       'Normal single pregnancy at 26 weeks\nMild iron deficiency anaemia of pregnancy\nPhysiological ankle oedema',
-      'Normal single pregnancy at 30 weeks — progressing well',
+      'Normal single pregnancy at 30 weeks, progressing well',
     ],
     plan: [
       'Continue folic acid, iron and calcium. Rest with the legs raised for ankle swelling. Next check in four weeks, or sooner if needed. Growth scan arranged at the district hospital. Glucose tolerance test at 28 weeks.',
-      'Continue current supplements. Repeat haemoglobin at 34 weeks. Birth plan discussed — she will travel to Kisumu at 38 weeks given the 40km distance.',
+      'Continue current supplements. Repeat haemoglobin at 34 weeks. Birth plan discussed, she will travel to Kisumu at 38 weeks given the 40km distance.',
     ],
     notes: [
       'Danger signs gone through carefully and written down: bleeding, severe headache, blurred vision, reduced movements, fluid loss. She can repeat them back. Travel time to the maternity unit is the main risk and was planned around.',
@@ -466,16 +468,16 @@ const THEMES = {
        { name: 'Ferrous sulphate', dose: '200mg', frequency: 'Once daily after food', duration: '3 months', quantity: '90 tablets' },
        { name: 'Calcium carbonate', dose: '500mg', frequency: 'Twice daily', duration: '3 months', quantity: '180 tablets' }],
     ],
-    instructions: 'Take the iron tablet after food — it can upset an empty stomach, and it will darken your stools, which is harmless. Do not take iron and calcium at the same time; leave two hours between them. Go to hospital straight away for bleeding, severe headache, blurred vision or if the baby stops moving as usual.',
+    instructions: 'Take the iron tablet after food, it can upset an empty stomach, and it will darken your stools, which is harmless. Do not take iron and calcium at the same time; leave two hours between them. Go to hospital straight away for bleeding, severe headache, blurred vision or if the baby stops moving as usual.',
     tests: [
       { testName: 'Haemoglobin (Antenatal)', result: 'Haemoglobin 10.4 g/dL. Mild anaemia of pregnancy. Continue iron supplementation and recheck at 34 weeks.' },
-      { testName: 'Obstetric Ultrasound — 26 weeks', result: 'Single live fetus, cephalic. Estimated fetal weight 890g, on the 52nd centile. Anterior placenta, clear of the cervix. Normal amniotic fluid. Anatomy normal. Dates confirmed.' },
+      { testName: 'Obstetric Ultrasound, 26 weeks', result: 'Single live fetus, cephalic. Estimated fetal weight 890g, on the 52nd centile. Anterior placenta, clear of the cervix. Normal amniotic fluid. Anatomy normal. Dates confirmed.' },
       { testName: 'Glucose Tolerance Test (28 weeks)', result: 'Fasting glucose 4.4 mmol/L. Two-hour glucose 6.1 mmol/L. No gestational diabetes.' },
     ],
   },
 
   dermatology: {
-    reasons: ['Psoriasis flare on elbows and scalp', 'Skin review — photographs sent', 'Repeat ointment and review'],
+    reasons: ['Psoriasis flare on elbows and scalp', 'Skin review, photographs sent', 'Repeat ointment and review'],
     symptoms: [
       'Plaques spreading on both elbows and the scalp. Itchy and flaking. Worse since the dry season started.',
       'Much flatter than six weeks ago. Scalp still scaly. No joint pain or swelling.',
@@ -485,15 +487,15 @@ const THEMES = {
       'Plaques flatter and paler. Scale much reduced. Scalp margin still involved. No new sites.',
     ],
     diagnosis: [
-      'Chronic plaque psoriasis — moderate flare',
-      'Chronic plaque psoriasis — responding well to topical treatment',
+      'Chronic plaque psoriasis, moderate flare',
+      'Chronic plaque psoriasis, responding well to topical treatment',
     ],
     plan: [
       'Betamethasone with calcipotriol ointment once daily to the body plaques for four weeks. Coal tar shampoo twice weekly for the scalp. Thick emollient twice daily and after washing. Photographs in four weeks. Refer if no response.',
       'Reduce the steroid-containing ointment to alternate days now that it has settled. Continue emollient indefinitely. Return at the first sign of a flare rather than waiting.',
     ],
     notes: [
-      'Flares track with stress and dry weather. Nail pitting noted and explained. Specifically screened for joint symptoms — none. Photo review works well for him and saves a 90-minute journey.',
+      'Flares track with stress and dry weather. Nail pitting noted and explained. Specifically screened for joint symptoms, none. Photo review works well for him and saves a 90-minute journey.',
       'Pleased with progress. Explained that psoriasis is controlled rather than cured, and that emollients do much of the work.',
     ],
     meds: [
@@ -501,42 +503,42 @@ const THEMES = {
        { name: 'Coal tar shampoo 2%', dose: 'Massage in, leave 5 minutes', frequency: 'Twice weekly', duration: '2 months', quantity: '1 bottle (250ml)' },
        { name: 'Emollient cream', dose: 'Apply generously', frequency: 'Twice daily and after washing', duration: 'Ongoing', quantity: '2 tubs (500g)' }],
     ],
-    instructions: 'Use the ointment only on the raised patches, in a thin layer, once a day for four weeks — then stop and tell us how it looks. The moisturiser is the part you keep doing forever; use it generously, especially after washing. Send photographs in four weeks in the same light so we can compare properly.',
+    instructions: 'Use the ointment only on the raised patches, in a thin layer, once a day for four weeks, then stop and tell us how it looks. The moisturiser is the part you keep doing forever; use it generously, especially after washing. Send photographs in four weeks in the same light so we can compare properly.',
     tests: [
-      { testName: 'Clinical Photographs — elbows, knees, scalp', result: 'Six images reviewed. Baseline surface area about 6%. Plaques well-demarcated with silvery scale. Images stored for comparison at the next review.' },
+      { testName: 'Clinical Photographs, elbows, knees, scalp', result: 'Six images reviewed. Baseline surface area about 6%. Plaques well-demarcated with silvery scale. Images stored for comparison at the next review.' },
     ],
   },
 
   mentalHealth: {
-    reasons: ['Anxiety review and medication check', 'Migraine frequency increasing', 'Follow-up — sleep and mood'],
+    reasons: ['Anxiety review and medication check', 'Migraine frequency increasing', 'Follow-up, sleep and mood'],
     symptoms: [
       'Anxiety better than three months ago but still bad before night shifts. Sleeping about five hours. Three migraines last month.',
-      'Mood steadier. Fewer panic episodes — two this month, down from eight. Sumatriptan works when taken early.',
+      'Mood steadier. Fewer panic episodes, two this month, down from eight. Sumatriptan works when taken early.',
     ],
     findings: [
-      'Settled and engaged throughout. Speech normal. No thoughts of self-harm — asked directly. Sleep remains the weakest point. GAD-7 score 9, down from 16.',
+      'Settled and engaged throughout. Speech normal. No thoughts of self-harm, asked directly. Sleep remains the weakest point. GAD-7 score 9, down from 16.',
       'Brighter in mood and manner. GAD-7 score 6. No red flags. Neurological examination normal.',
     ],
     diagnosis: [
-      'Generalised anxiety disorder — improving on treatment\nMigraine with aura — frequency linked to shift work and sleep',
-      'Generalised anxiety disorder — good response, continue treatment\nMigraine with aura — fewer attacks',
+      'Generalised anxiety disorder, improving on treatment\nMigraine with aura, frequency linked to shift work and sleep',
+      'Generalised anxiety disorder, good response, continue treatment\nMigraine with aura, fewer attacks',
     ],
     plan: [
       'Continue Sertraline 50mg daily. Continue fortnightly talking therapy. Sleep plan agreed: fixed wake time, no screens in the last hour, and no caffeine after midday. Migraine diary to find the triggers. Review in six weeks.',
-      'Continue Sertraline at the current dose for at least six more months. Keep Sumatriptan for attacks — take it at the first sign. Discussed requesting a more regular shift pattern.',
+      'Continue Sertraline at the current dose for at least six more months. Keep Sumatriptan for attacks, take it at the first sign. Discussed requesting a more regular shift pattern.',
     ],
     notes: [
-      'Shift work is the thread running through both problems. Asked directly about self-harm — none. Knows how to reach the crisis line. Finds video appointments easier than travelling to a clinic.',
+      'Shift work is the thread running through both problems. Asked directly about self-harm, none. Knows how to reach the crisis line. Finds video appointments easier than travelling to a clinic.',
       'Real progress over six months. Explained why stopping an antidepressant early tends to bring symptoms back.',
     ],
     meds: [
       [{ name: 'Sertraline', dose: '50mg', frequency: 'Once daily in the morning', duration: '3 months', quantity: '90 tablets' },
        { name: 'Sumatriptan', dose: '50mg', frequency: 'One tablet at the onset of a migraine, repeat once after 2 hours if needed', duration: '3 months', quantity: '12 tablets' }],
     ],
-    instructions: 'Take Sertraline every morning, with or without food. Do not stop it suddenly, even when you feel well — speak to us first. Take the migraine tablet at the very first sign of an attack; it works far less well once the headache is established. Do not use it more than ten days in a month.',
+    instructions: 'Take Sertraline every morning, with or without food. Do not stop it suddenly, even when you feel well, speak to us first. Take the migraine tablet at the very first sign of an attack; it works far less well once the headache is established. Do not use it more than ten days in a month.',
     tests: [
-      { testName: 'GAD-7 Anxiety Questionnaire', result: 'Score 9 of 21 — mild to moderate anxiety. Down from 16 (moderate to severe) six months ago. Clinically meaningful improvement.' },
-      { testName: 'Thyroid Function Tests', result: 'TSH 2.1 mIU/L. Free T4 14.8 pmol/L. Normal — thyroid disease excluded as a cause of the anxiety symptoms.' },
+      { testName: 'GAD-7 Anxiety Questionnaire', result: 'Score 9 of 21, mild to moderate anxiety. Down from 16 (moderate to severe) six months ago. Clinically meaningful improvement.' },
+      { testName: 'Thyroid Function Tests', result: 'TSH 2.1 mIU/L. Free T4 14.8 pmol/L. Normal, thyroid disease excluded as a cause of the anxiety symptoms.' },
     ],
   },
 
@@ -551,31 +553,31 @@ const THEMES = {
       'Oxygen saturation 95%. Chest clearer. No wheeze today. Walks across the room without distress.',
     ],
     diagnosis: [
-      'COPD — moderate, stable between exacerbations',
-      'COPD — recovered from an infective exacerbation',
+      'COPD, moderate, stable between exacerbations',
+      'COPD, recovered from an infective exacerbation',
     ],
     plan: [
       'Continue Tiotropium once daily and Salbutamol when needed. Inhaler technique checked. Pulmonary rehabilitation referral. Influenza and pneumococcal vaccination advised. Rescue pack discussed with his daughter. Review in three months.',
       'Complete the rehabilitation programme. Keep the rescue pack at home and start it at the first sign of a flare. Return urgently for fever, confusion or worsening breathlessness at rest.',
     ],
     notes: [
-      'Stopped smoking in 2019 and has stayed stopped — congratulated. Daughter present for the call and taking an active part, which helps. Clear written instructions sent afterwards.',
+      'Stopped smoking in 2019 and has stayed stopped, congratulated. Daughter present for the call and taking an active part, which helps. Clear written instructions sent afterwards.',
       'Two exacerbations last year, so a home rescue pack is justified. Both he and his daughter can explain when to start it.',
     ],
     meds: [
       [{ name: 'Tiotropium inhaler', dose: '18mcg', frequency: 'One inhalation once daily, same time each day', duration: '3 months', quantity: '1 device (90 doses)' },
        { name: 'Salbutamol inhaler', dose: '100mcg', frequency: 'Two puffs when breathless', duration: '3 months', quantity: '1 inhaler' },
-       { name: 'Prednisolone (rescue pack — keep at home)', dose: '30mg', frequency: 'Once daily for 5 days, start only at a flare', duration: 'Rescue use', quantity: '5 tablets' }],
+       { name: 'Prednisolone (rescue pack, keep at home)', dose: '30mg', frequency: 'Once daily for 5 days, start only at a flare', duration: 'Rescue use', quantity: '5 tablets' }],
     ],
-    instructions: 'The once-a-day inhaler is the one that keeps you well — take it at the same time every morning, even on good days. The blue inhaler is for when you are short of breath. Only start the rescue tablets if your breathing clearly worsens, and tell us the same day you start them.',
+    instructions: 'The once-a-day inhaler is the one that keeps you well, take it at the same time every morning, even on good days. The blue inhaler is for when you are short of breath. Only start the rescue tablets if your breathing clearly worsens, and tell us the same day you start them.',
     tests: [
-      { testName: 'Spirometry', result: 'FEV1 1.52 L (54% of predicted). FEV1/FVC ratio 0.61. Minimal reversibility after bronchodilator. Moderate airflow obstruction — GOLD stage 2.' },
+      { testName: 'Spirometry', result: 'FEV1 1.52 L (54% of predicted). FEV1/FVC ratio 0.61. Minimal reversibility after bronchodilator. Moderate airflow obstruction, GOLD stage 2.' },
       { testName: 'Chest X-ray', result: 'Hyperinflated lung fields with flattened diaphragms, in keeping with COPD. No consolidation, effusion or mass. Heart size normal.' },
     ],
   },
 
   paediatric: {
-    reasons: ['Night-time cough in an 8-year-old', 'Asthma review — child', 'Inhaler and spacer technique'],
+    reasons: ['Night-time cough in an 8-year-old', 'Asthma review, child', 'Inhaler and spacer technique'],
     symptoms: [
       'Coughing most nights and after running at school. Mother reports she wakes twice a night. Eating normally, no fever.',
       'Nights much better since the spacer was used properly. Playing normally. No school absence this month.',
@@ -585,8 +587,8 @@ const THEMES = {
       'Well. No wheeze heard when the mother held the phone to the chest as shown. Activity levels normal.',
     ],
     diagnosis: [
-      'Childhood asthma — poorly controlled, technique the likely cause',
-      'Childhood asthma — now well controlled',
+      'Childhood asthma, poorly controlled, technique the likely cause',
+      'Childhood asthma, now well controlled',
     ],
     plan: [
       'Salbutamol two puffs through a spacer when wheezy. Spacer technique taught to the mother on the call, with her demonstrating it back. Start a symptom diary. School informed in writing. Review in two weeks.',
@@ -599,14 +601,14 @@ const THEMES = {
     meds: [
       [{ name: 'Salbutamol inhaler (with spacer)', dose: '100mcg', frequency: 'Two puffs through the spacer when wheezy, up to four times daily', duration: '3 months', quantity: '1 inhaler + 1 spacer' }],
     ],
-    instructions: 'Always use the spacer — without it most of the medicine never reaches her lungs. One puff into the spacer, then five normal breaths, then the second puff. Take her to hospital straight away if the inhaler stops working, if she cannot finish a sentence, or if her lips look blue.',
+    instructions: 'Always use the spacer, without it most of the medicine never reaches her lungs. One puff into the spacer, then five normal breaths, then the second puff. Take her to hospital straight away if the inhaler stops working, if she cannot finish a sentence, or if her lips look blue.',
     tests: [
       { testName: 'Growth Chart Review', result: 'Height and weight both tracking the 50th centile with no faltering. Growth unaffected by her asthma or its treatment.' },
     ],
   },
 
   endocrine: {
-    reasons: ['Thyroid review and blood result', 'Tiredness — thyroid check', 'Repeat prescription review'],
+    reasons: ['Thyroid review and blood result', 'Tiredness, thyroid check', 'Repeat prescription review'],
     symptoms: [
       'Energy much better than last year. Weight steady. Takes the tablet before breakfast every day.',
       'Slightly more tired again over the last month. Skin drier. No swelling in the neck.',
@@ -616,8 +618,8 @@ const THEMES = {
       'Pulse 62. Skin dry. No goitre or tremor. Weight up 1.5kg since the last visit.',
     ],
     diagnosis: [
-      'Hypothyroidism — well controlled on current dose',
-      'Hypothyroidism — slightly under-replaced, dose increase required',
+      'Hypothyroidism, well controlled on current dose',
+      'Hypothyroidism, slightly under-replaced, dose increase required',
     ],
     plan: [
       'Continue Levothyroxine 75mcg once daily before breakfast. Repeat thyroid function in twelve months, or sooner if symptoms return.',
@@ -631,9 +633,9 @@ const THEMES = {
       [{ name: 'Levothyroxine', dose: '75mcg', frequency: 'Once daily, 30 minutes before breakfast', duration: '6 months', quantity: '180 tablets' }],
       [{ name: 'Levothyroxine', dose: '100mcg', frequency: 'Once daily, 30 minutes before breakfast', duration: '3 months', quantity: '90 tablets' }],
     ],
-    instructions: 'Take this tablet on an empty stomach, at least 30 minutes before breakfast, every day. Do not take it at the same time as calcium or iron tablets — leave four hours between them. It takes six to eight weeks before a change in dose is felt, so do not expect an immediate difference.',
+    instructions: 'Take this tablet on an empty stomach, at least 30 minutes before breakfast, every day. Do not take it at the same time as calcium or iron tablets, leave four hours between them. It takes six to eight weeks before a change in dose is felt, so do not expect an immediate difference.',
     tests: [
-      { testName: 'Thyroid Function Tests', result: 'TSH 6.8 mIU/L (slightly raised). Free T4 11.2 pmol/L (low normal). Slightly under-replaced — increase the Levothyroxine dose and repeat in eight weeks.' },
+      { testName: 'Thyroid Function Tests', result: 'TSH 6.8 mIU/L (slightly raised). Free T4 11.2 pmol/L (low normal). Slightly under-replaced, increase the Levothyroxine dose and repeat in eight weeks.' },
       { testName: 'Full Blood Count', result: 'Haemoglobin 13.1 g/dL. White cells and platelets normal. No anaemia to explain the tiredness.' },
     ],
   },
@@ -841,7 +843,7 @@ async function seed() {
     });
   });
 
-  // ── Today's clinic — the list a doctor actually logs in to see ──────────
+  // ── Today's clinic, the list a doctor actually logs in to see ──────────
   const todayPlan = [
     // One call already running, so "waiting" is never zero on the demo
     { patient: 'ngozi', doctor: 'kwame', hour: 9,  minute: 30, status: 'active',    type: 'video', triage: 'urgent' },
@@ -941,8 +943,8 @@ async function seed() {
 
   // ── A couple of cancellations and a no-show, so filters have something ──
   [
-    { patient: 'james', doctor: 'kwame', day: -6, status: 'cancelled', note: 'Patient cancelled — travelling for work.' },
-    { patient: 'tunde', doctor: 'samuel', day: -9, status: 'cancelled', note: 'Doctor unavailable — rebooked for the following week.' },
+    { patient: 'james', doctor: 'kwame', day: -6, status: 'cancelled', note: 'Patient cancelled, travelling for work.' },
+    { patient: 'tunde', doctor: 'samuel', day: -9, status: 'cancelled', note: 'Doctor unavailable, rebooked for the following week.' },
     { patient: 'kebede', doctor: 'fatima', day: -14, status: 'no_show', note: 'Patient did not join the call. Followed up by SMS.' },
   ].forEach((x) => {
     const p = PATIENTS.find((y) => y.key === x.patient);
@@ -991,7 +993,7 @@ async function seed() {
       ['p', 'Not good doctor. I used the blue inhaler twice this morning and it did not help much.'],
       ['d', 'Thank you. Is the tightness in the middle of your chest, or more to one side?'],
       ['p', 'In the middle. And it is worse when I lie down at night.'],
-      ['d', 'That is useful. Do you have your preventer inhaler with you — the brown one?'],
+      ['d', 'That is useful. Do you have your preventer inhaler with you, the brown one?'],
       ['p', 'Yes, here it is. I use it when I remember.'],
       ['d', 'That is the key thing we need to change. It has to be every morning and every night, even on good days.'],
     ]},
@@ -999,7 +1001,7 @@ async function seed() {
       ['d', 'Good morning Isatu. How has Hawa been sleeping this week?'],
       ['p', 'Much better nurse. She only coughed one night since we started using the spacer properly.'],
       ['d', 'That is excellent news. Can you show me how you are using it, so I can check?'],
-      ['p', 'Yes — one puff, then I count five breaths, then the second puff.'],
+      ['p', 'Yes, one puff, then I count five breaths, then the second puff.'],
       ['d', 'Perfect. That is exactly right. Keep doing it that way.'],
     ]},
   ];
@@ -1022,9 +1024,8 @@ async function seed() {
     messages.push(
       { id: id(), consultationId: cons.id, senderId: cons.patientId, content: 'Good morning doctor, I am ready for the appointment.', type: 'text', read: true },
       { id: id(), consultationId: cons.id, senderId: cons.doctorId, content: `Good morning ${p?.name?.split(' ')[0] || ''}. Thank you for joining. Let us start with how you have been since last time.`, type: 'text', read: true },
-      { id: id(), consultationId: cons.id, senderId: cons.doctorId, content: 'I have sent your prescription — you will find it under My medicines.', type: 'text', read: true },
-      { id: id(), consultationId: cons.id, senderId: cons.patientId, content: 'Thank you doctor, I can see it.', type: 'text', read: true },
-    );
+      { id: id(), consultationId: cons.id, senderId: cons.doctorId, content: 'I have sent your prescription, you will find it under My medicines.', type: 'text', read: true },
+      { id: id(), consultationId: cons.id, senderId: cons.patientId, content: 'Thank you doctor, I can see it.', type: 'text', read: true });
   });
 
   await Message.bulkCreate(messages);
@@ -1059,7 +1060,7 @@ async function seed() {
       patientId: uid.grace, referringDoctorId: uid.thandiwe,
       referralType: 'test', specialistType: 'Obstetric Ultrasound', urgency: 'routine',
       reason: 'Routine growth scan at 28 to 30 weeks. Patient lives 40km from the nearest maternity unit, so the scan has been arranged to coincide with her glucose tolerance test to save a second journey.',
-      recommendedTests: 'Obstetric ultrasound — growth and presentation, Glucose tolerance test',
+      recommendedTests: 'Obstetric ultrasound, growth and presentation, Glucose tolerance test',
       letterContent: `Dear Sonographer,\n\nPlease arrange a growth scan for Mrs. Grace Achieng, currently 26 weeks into her first pregnancy.\n\nThe pregnancy has been uncomplicated. There is mild iron deficiency anaemia, treated. Blood pressure has been normal throughout and there is no proteinuria.\n\nShe travels 40km to attend, so I would be grateful if the scan could be booked on the same day as her glucose tolerance test.\n\nKind regards,\nDr. Thandiwe Nkosi FCOG(SA)`,
     },
     {
@@ -1073,13 +1074,12 @@ async function seed() {
     {
       id: id(), consultationId: tundeCons?.id,
       patientId: uid.tunde, referringDoctorId: uid.samuel,
-      referralType: 'hospital', hospitalName: 'Lagos State University Teaching Hospital (LASUTH) — Dermatology',
+      referralType: 'hospital', hospitalName: 'Lagos State University Teaching Hospital (LASUTH), Dermatology',
       specialistType: 'Dermatology Day Unit', urgency: 'routine',
       reason: 'Chronic plaque psoriasis covering approximately 6% of body surface, partially responsive to topical treatment. For consideration of phototherapy if the current course does not achieve control.',
       recommendedTests: 'Baseline liver function and full blood count if systemic therapy is considered',
       letterContent: `Dear Colleague,\n\nMr. Tunde Bakare, 54, has chronic plaque psoriasis affecting his elbows, knees and scalp, approximately 6% body surface area, with nail pitting. There are no joint symptoms.\n\nHe has responded partially to betamethasone with calcipotriol and regular emollients. If control is not achieved on the current course, he may be a candidate for phototherapy.\n\nI have been reviewing him by photograph, which spares him a 90-minute journey each visit.\n\nKind regards,\nDr. Samuel Okeke FMCP`,
-    },
-  );
+    });
 
   await Referral.bulkCreate(referrals.filter((r) => r.consultationId));
   console.log(`✅  ${referrals.length} referrals`);
@@ -1087,7 +1087,7 @@ async function seed() {
   await Payment.bulkCreate(payments);
   console.log(`✅  ${payments.length} payments`);
 
-  // ── Vitals — a readable trend, not a single number ──────────────────────
+  // ── Vitals, a readable trend, not a single number ──────────────────────
   const vitals = [];
   PATIENTS.forEach((pt) => {
     const base = VITAL_PROFILES[pt.theme] || VITAL_PROFILES.musculoskeletal;
@@ -1149,67 +1149,67 @@ async function seed() {
       complaint: "My blood pressure readings have been up all week, around 150 over 95 every morning, and since yesterday I have had a headache that will not shift and my vision goes blurry when I stand up quickly. I am taking the amlodipine every day as I should.",
       chief: 'Uncontrolled hypertension with headache and visual disturbance',
       advice: 'Advised to continue amlodipine, recheck BP seated after five minutes rest, reduce added salt, and not to drive while vision is affected.',
-      summary: "47-year-old man, known hypertension and type 2 diabetes on amlodipine 5mg, metformin and aspirin. Home readings around 150/95 for seven days. New persistent headache and postural visual blurring for 24 hours. No chest pain, no focal weakness, no speech disturbance. Agent escalated: symptomatic hypertension with visual change needs same-day medical review and probable dose adjustment — outside what advice alone can safely cover.",
-      escalation: 'Symptomatic uncontrolled hypertension with visual disturbance — needs prescription review and same-day assessment.',
+      summary: "47-year-old man, known hypertension and type 2 diabetes on amlodipine 5mg, metformin and aspirin. Home readings around 150/95 for seven days. New persistent headache and postural visual blurring for 24 hours. No chest pain, no focal weakness, no speech disturbance. Agent escalated: symptomatic hypertension with visual change needs same-day medical review and probable dose adjustment, outside what advice alone can safely cover.",
+      escalation: 'Symptomatic uncontrolled hypertension with visual disturbance, needs prescription review and same-day assessment.',
       convo: [
         ['user', "My blood pressure readings have been up all week, around 150 over 95 every morning, and since yesterday I have had a headache that will not shift and my vision goes blurry when I stand up quickly. I am taking the amlodipine every day as I should."],
-        ['assistant', "Thank you — that is a clear picture and it is useful that you have the readings. Three things there: the pressure being up for a week, the headache that will not go, and the vision changing when you stand. Has there been any weakness or numbness anywhere, or any trouble with your speech?"],
+        ['assistant', "Thank you, that is a clear picture and it is useful that you have the readings. Three things there: the pressure being up for a week, the headache that will not go, and the vision changing when you stand. Has there been any weakness or numbness anywhere, or any trouble with your speech?"],
         ['user', "No, nothing like that. No chest pain either. Just the headache and the eyes."],
-        ['assistant', "Good — that is reassuring, and it means this is not an emergency. But a headache that will not shift alongside readings at that level, with your vision changing, is past what I should be advising on alone. Your medication likely needs adjusting and that is a prescription decision.\n\nI am passing this to a doctor now with everything you have told me, so you will not have to explain it again. In the meantime: keep taking the amlodipine, do not drive while your vision is doing that, and if you develop chest pain, any weakness down one side, or trouble speaking, treat that as an emergency.\n\nESCALATE: Symptomatic uncontrolled hypertension with visual disturbance — needs prescription review and same-day assessment."],
+        ['assistant', "Good, that is reassuring, and it means this is not an emergency. But a headache that will not shift alongside readings at that level, with your vision changing, is past what I should be advising on alone. Your medication likely needs adjusting and that is a prescription decision.\n\nI am passing this to a doctor now with everything you have told me, so you will not have to explain it again. In the meantime: keep taking the amlodipine, do not drive while your vision is doing that, and if you develop chest pain, any weakness down one side, or trouble speaking, treat that as an emergency.\n\nESCALATE: Symptomatic uncontrolled hypertension with visual disturbance, needs prescription review and same-day assessment."],
       ],
     },
     {
       patient: 'hawa', daysAgo: 0.3, status: 'awaiting_doctor', triage: 'urgent',
       complaint: "My daughter is four. She has had a fever for two days, around 39, and this morning there is a rash on her tummy and her legs. She is drinking a little but she is very sleepy and not playing like she normally does.",
-      chief: 'Child aged 4 — fever, new rash, reduced activity',
+      chief: 'Child aged 4, fever, new rash, reduced activity',
       advice: 'Advised paracetamol by weight, small frequent fluids, glass test on the rash, and not to over-wrap her.',
       summary: "4-year-old girl. Fever to 39C for 48 hours, new truncal and limb rash this morning, reduced activity and increased sleepiness, fluid intake reduced but present. Measles activity is elevated regionally. Agent escalated immediately rather than advising: fever plus new rash plus altered behaviour in a pre-school child is a same-day clinical assessment, not a self-care problem.",
-      escalation: 'Child under 5 with fever, new rash and reduced activity — requires same-day clinical assessment.',
+      escalation: 'Child under 5 with fever, new rash and reduced activity, requires same-day clinical assessment.',
       convo: [
         ['user', "My daughter is four. She has had a fever for two days, around 39, and this morning there is a rash on her tummy and her legs. She is drinking a little but she is very sleepy and not playing like she normally does."],
-        ['assistant', "Thank you for telling me, and I can hear you are worried — you are right to be. A fever with a new rash in a child of four, when she is also more sleepy than usual, is something a doctor needs to look at today rather than something I should advise you to manage at home.\n\nRight now, while I pass this on: press a clear glass firmly on the rash. If the spots do not fade under the glass, go to an emergency department immediately and do not wait for us. Keep offering small sips often, give paracetamol at the dose for her weight, and do not wrap her up.\n\nESCALATE: Child under 5 with fever, new rash and reduced activity — requires same-day clinical assessment."],
+        ['assistant', "Thank you for telling me, and I can hear you are worried, you are right to be. A fever with a new rash in a child of four, when she is also more sleepy than usual, is something a doctor needs to look at today rather than something I should advise you to manage at home.\n\nRight now, while I pass this on: press a clear glass firmly on the rash. If the spots do not fade under the glass, go to an emergency department immediately and do not wait for us. Keep offering small sips often, give paracetamol at the dose for her weight, and do not wrap her up.\n\nESCALATE: Child under 5 with fever, new rash and reduced activity, requires same-day clinical assessment."],
       ],
     },
     {
       patient: 'ngozi', daysAgo: 0.8, status: 'awaiting_doctor', triage: 'urgent',
       complaint: "My asthma has been much worse these past two weeks. I am using the blue inhaler four or five times a day now, which is much more than usual, and I wake up coughing most nights. I am still taking the brown one twice a day.",
-      chief: 'Deteriorating asthma control — rising reliever use',
+      chief: 'Deteriorating asthma control, rising reliever use',
       advice: 'Confirmed inhaler technique, advised spacer use and a peak-flow diary, and to avoid known triggers.',
       summary: "32-year-old woman, mild persistent asthma on beclometasone 200mcg BD. Salbutamol use has risen to 4-5 times daily over two weeks with nocturnal waking. No acute breathlessness at rest. Agent escalated: this is loss of control requiring a step up in preventer therapy, which is a prescribing decision. Seasonal respiratory virus circulation is elevated.",
-      escalation: 'Asthma control lost — reliever use and night waking indicate need for a preventer step-up (prescription).',
+      escalation: 'Asthma control lost, reliever use and night waking indicate need for a preventer step-up (prescription).',
       convo: [
         ['user', "My asthma has been much worse these past two weeks. I am using the blue inhaler four or five times a day now, which is much more than usual, and I wake up coughing most nights. I am still taking the brown one twice a day."],
-        ['assistant', "Thank you — and well done for noticing the pattern rather than just pushing through it. Using the blue inhaler four or five times a day and waking at night both tell us your asthma is not controlled at the moment, even though you are taking the brown one properly. Are you breathless sitting still, or only when you are moving around?"],
+        ['assistant', "Thank you, and well done for noticing the pattern rather than just pushing through it. Using the blue inhaler four or five times a day and waking at night both tell us your asthma is not controlled at the moment, even though you are taking the brown one properly. Are you breathless sitting still, or only when you are moving around?"],
         ['user', "Only when I am moving around or going up the stairs. Sitting down I am fine."],
-        ['assistant', "That is important, and it means this is not an emergency today. But what you are describing is a loss of control, and the answer is almost certainly a change to your preventer — which is a prescription decision, not something I can advise you into.\n\nI am passing this to a doctor with a full summary. Until then: keep using the brown inhaler every day without missing doses, use a spacer with the blue one if you have one, and if you ever become breathless sitting still or cannot finish a sentence, treat it as an emergency.\n\nESCALATE: Asthma control lost — reliever use and night waking indicate need for a preventer step-up (prescription)."],
+        ['assistant', "That is important, and it means this is not an emergency today. But what you are describing is a loss of control, and the answer is almost certainly a change to your preventer, which is a prescription decision, not something I can advise you into.\n\nI am passing this to a doctor with a full summary. Until then: keep using the brown inhaler every day without missing doses, use a spacer with the blue one if you have one, and if you ever become breathless sitting still or cannot finish a sentence, treat it as an emergency.\n\nESCALATE: Asthma control lost, reliever use and night waking indicate need for a preventer step-up (prescription)."],
       ],
     },
     {
       patient: 'moussa', daysAgo: 1.4, status: 'awaiting_doctor', triage: 'routine',
       complaint: "I have had pain in my lower back for about six weeks now. It started after I was loading sacks at the market. It is not getting better and now it goes down the back of my right leg to below my knee. My foot feels a bit numb sometimes.",
       chief: 'Six weeks of back pain with radiation below the knee and numbness',
-      advice: 'Advised to keep moving, heat, regular analgesia, and sleeping position — all already tried without improvement.',
+      advice: 'Advised to keep moving, heat, regular analgesia, and sleeping position, all already tried without improvement.',
       summary: "Lower back pain six weeks following a lifting injury, now radiating below the right knee with intermittent foot numbness. No bladder or bowel disturbance, no saddle anaesthesia. Agent escalated: duration beyond six weeks with neurological symptoms needs examination rather than more self-care.",
-      escalation: 'Back pain beyond six weeks with radiculopathy and numbness — needs examination.',
+      escalation: 'Back pain beyond six weeks with radiculopathy and numbness, needs examination.',
       convo: [
         ['user', "I have had pain in my lower back for about six weeks now. It started after I was loading sacks at the market. It is not getting better and now it goes down the back of my right leg to below my knee. My foot feels a bit numb sometimes."],
-        ['assistant', "Thank you — the detail about it travelling below the knee and the numbness matters a great deal. First, one question I have to ask: have you had any trouble controlling your bladder or bowels, or any numbness between your legs?"],
+        ['assistant', "Thank you, the detail about it travelling below the knee and the numbness matters a great deal. First, one question I have to ask: have you had any trouble controlling your bladder or bowels, or any numbness between your legs?"],
         ['user', "No, nothing like that at all."],
-        ['assistant', "Good, that rules out the one thing that would have made this an emergency. But six weeks is too long, and pain running below the knee with numbness in the foot means a nerve is involved. That needs someone to examine you rather than more advice from me.\n\nESCALATE: Back pain beyond six weeks with radiculopathy and numbness — needs examination."],
+        ['assistant', "Good, that rules out the one thing that would have made this an emergency. But six weeks is too long, and pain running below the knee with numbness in the foot means a nerve is involved. That needs someone to examine you rather than more advice from me.\n\nESCALATE: Back pain beyond six weeks with radiculopathy and numbness, needs examination."],
       ],
     },
     {
       patient: 'chipo', daysAgo: 2.2, status: 'awaiting_doctor', triage: 'routine',
       complaint: "I keep getting burning when I pass urine and needing to go all the time. This is the fourth time this year. The water and the rest helped before but it keeps coming back.",
-      chief: 'Recurrent urinary symptoms — fourth episode this year',
+      chief: 'Recurrent urinary symptoms, fourth episode this year',
       advice: 'Fluids, bladder habits and analgesia given previously and effective each time, but the pattern is recurring.',
       summary: "Recurrent lower urinary tract symptoms, fourth episode in twelve months, each responding to conservative measures. No fever, no flank pain, no haematuria. Agent escalated: recurrence at this frequency needs investigation rather than a fourth round of the same advice.",
-      escalation: 'Fourth UTI in a year — recurrence pattern needs investigation, not repeat self-care.',
+      escalation: 'Fourth UTI in a year, recurrence pattern needs investigation, not repeat self-care.',
       convo: [
         ['user', "I keep getting burning when I pass urine and needing to go all the time. This is the fourth time this year. The water and the rest helped before but it keeps coming back."],
         ['assistant', "Thank you. Any fever, shivering, or pain in your back or sides this time?"],
         ['user', "No fever. Just the burning and going often."],
-        ['assistant', "That is reassuring for today. But four times in a year is a pattern, and giving you the same advice a fourth time would not be doing right by you — recurrence at that rate needs looking into properly.\n\nESCALATE: Fourth UTI in a year — recurrence pattern needs investigation, not repeat self-care."],
+        ['assistant', "That is reassuring for today. But four times in a year is a pattern, and giving you the same advice a fourth time would not be doing right by you, recurrence at that rate needs looking into properly.\n\nESCALATE: Fourth UTI in a year, recurrence pattern needs investigation, not repeat self-care."],
       ],
     },
     // ── Closed by the agent, no doctor involved ──
@@ -1236,9 +1236,9 @@ async function seed() {
       feedback: 'helped',
       convo: [
         ['user', "I twisted my ankle playing football on Saturday. It is swollen and sore but I can still walk on it."],
-        ['assistant', "Being able to walk on it is the most useful thing you have told me — it makes a serious injury much less likely. Is there any swelling, redness or warmth, and does the joint look normal in shape?"],
+        ['assistant', "Being able to walk on it is the most useful thing you have told me, it makes a serious injury much less likely. Is there any swelling, redness or warmth, and does the joint look normal in shape?"],
         ['user', "Swollen yes, but it looks normal otherwise. No redness."],
-        ['assistant', "Then this is a sprain and you can manage it yourself.\n\n• Rest it from anything that hurts for 48 hours, but keep moving it gently — stiffness slows recovery.\n• Ice wrapped in a cloth, 15 minutes, three or four times a day for two days. Heat after that.\n• Ibuprofen 400mg three times daily with food.\n• Elevate it when sitting and support it with a firm bandage.\n• Start gentle movement exercises on day three.\n\nA simple sprain improves noticeably within a week.\n\nCome back if you cannot put any weight on it, the joint looks out of shape, it becomes hot and you feel feverish, or it is no better in two weeks.\n\nRESOLVED: Self-care advice given for ankle sprain. Safety-netting explained."],
+        ['assistant', "Then this is a sprain and you can manage it yourself.\n\n• Rest it from anything that hurts for 48 hours, but keep moving it gently, stiffness slows recovery.\n• Ice wrapped in a cloth, 15 minutes, three or four times a day for two days. Heat after that.\n• Ibuprofen 400mg three times daily with food.\n• Elevate it when sitting and support it with a firm bandage.\n• Start gentle movement exercises on day three.\n\nA simple sprain improves noticeably within a week.\n\nCome back if you cannot put any weight on it, the joint looks out of shape, it becomes hot and you feel feverish, or it is no better in two weeks.\n\nRESOLVED: Self-care advice given for ankle sprain. Safety-netting explained."],
       ],
     },
     {
@@ -1250,7 +1250,7 @@ async function seed() {
       feedback: 'helped',
       convo: [
         ['user', "I have had a cough and a blocked nose for three days and I feel hot and tired. No trouble breathing."],
-        ['assistant', "Thank you — and the fact that your breathing is fine is the important part. Is the cough dry, or are you bringing anything up?"],
+        ['assistant', "Thank you, and the fact that your breathing is fine is the important part. Is the cough dry, or are you bringing anything up?"],
         ['user', "Mostly dry, a bit of clear phlegm in the morning."],
         ['assistant', "That is a straightforward viral infection and it will clear on its own.\n\n• Rest and fluids do most of the work. Warm water with honey and lemon genuinely helps a dry throat.\n• Paracetamol 500mg-1g up to four times daily. No more than 4g in 24 hours.\n• Steam over a bowl of hot water for 10 minutes, twice a day, for the blocked nose.\n• Stay off work while you have a fever and cover your mouth when you cough.\n\nThis usually peaks around day three or four and clears over 7-10 days. The cough can linger up to three weeks and that alone is not a worry.\n\nCome back if you become short of breath at rest, the fever is still there after five days, you cough up blood, or the cough passes three weeks.\n\nRESOLVED: Self-care advice given for viral URTI. Safety-netting explained."],
       ],
@@ -1266,7 +1266,7 @@ async function seed() {
         ['user', "Burning in my upper stomach after eating, especially at night when I lie down. It has been happening for about a week."],
         ['assistant', "Thank you. Any blood in your vomit, any black tarry stool, or any weight loss you have not been trying for?"],
         ['user', "No, none of that."],
-        ['assistant', "Good — that rules out what I needed to rule out. This is reflux and the changes that fix it are mostly practical.\n\n• Eat smaller meals and do not lie down for three hours after eating.\n• Raise the head of your bed, or put something under the mattress at that end.\n• Paracetamol is the safer painkiller here. Avoid ibuprofen and aspirin while this is going on.\n\nThis should ease within a week of those changes.\n\nCome back if you see blood in your vomit or black tarry stool, you start losing weight without trying, or it is no better after a week.\n\nRESOLVED: Self-care advice given for reflux. Safety-netting explained."],
+        ['assistant', "Good, that rules out what I needed to rule out. This is reflux and the changes that fix it are mostly practical.\n\n• Eat smaller meals and do not lie down for three hours after eating.\n• Raise the head of your bed, or put something under the mattress at that end.\n• Paracetamol is the safer painkiller here. Avoid ibuprofen and aspirin while this is going on.\n\nThis should ease within a week of those changes.\n\nCome back if you see blood in your vomit or black tarry stool, you start losing weight without trying, or it is no better after a week.\n\nRESOLVED: Self-care advice given for reflux. Safety-netting explained."],
       ],
     },
     {
@@ -1294,12 +1294,32 @@ async function seed() {
         ['user', "I have been feeling a bit dizzy when I stand up quickly over the last few days."],
         ['assistant', "Thank you. Does the room spin, or is it more that you feel lightheaded as though you might faint? And have you actually fainted at any point?"],
         ['user', "Lightheaded, not spinning. I have never fainted."],
-        ['assistant', "That is a postural drop and it is manageable.\n\n• Get up in two stages — sit on the edge of the bed for a count of ten, then stand.\n• Drink more water through the day and do not skip meals.\n• Sit down the moment it starts, and do not carry anything heavy while standing up.\n\nThis usually settles within a week or two of those changes.\n\nCome back if you faint, if you get any weakness, numbness or slurred speech with it, or if you have chest pain or a racing heart alongside it.\n\nRESOLVED: Self-care advice given for postural dizziness. Safety-netting explained."],
+        ['assistant', "That is a postural drop and it is manageable.\n\n• Get up in two stages, sit on the edge of the bed for a count of ten, then stand.\n• Drink more water through the day and do not skip meals.\n• Sit down the moment it starts, and do not carry anything heavy while standing up.\n\nThis usually settles within a week or two of those changes.\n\nCome back if you faint, if you get any weakness, numbness or slurred speech with it, or if you have chest pain or a racing heart alongside it.\n\nRESOLVED: Self-care advice given for postural dizziness. Safety-netting explained."],
       ],
     },
   ];
 
-  const careRows = CARE_SEED.map((cs) => ({
+  // Record which advice each resolved case was given, and under which
+  // playbook. A later visit reads this and avoids repeating any of it, so the
+  // demo shows a patient getting something new the second time rather than
+  // the same answer back.
+  const careRows = CARE_SEED.map((cs) => {
+    const agentCategory = detectSymptom(cs.complaint);
+    const adviceItems = cs.resolved
+      ? evidence.itemsFor(agentCategory, cs.complaint.toLowerCase()).slice(0, 5)
+      : [];
+    return {
+    agentCategory,
+    adviceIds: adviceItems.map((i) => i.id),
+    adviceEvidence: adviceItems.map((i) => ({
+      id: i.id,
+      claim: i.claim,
+      because: i.because,
+      strength: i.strength,
+      strengthWord: evidence.strengthWord(i.strength),
+      source: i.source,
+      caveat: i.caveat || null,
+    })),
     id: id(),
     patientId: uid[cs.patient],
     complaint: cs.complaint,
@@ -1314,7 +1334,8 @@ async function seed() {
     patientFeedback: cs.feedback || null,
     createdAt: new Date(Date.now() - cs.daysAgo * DAY),
     updatedAt: new Date(Date.now() - cs.daysAgo * DAY),
-  }));
+    };
+  });
   await CareRequest.bulkCreate(careRows, { silent: true });
 
   // Score them with the real engine rather than writing numbers by hand, so
@@ -1324,7 +1345,10 @@ async function seed() {
 
   const escalated = careRows.filter((r) => r.status === 'awaiting_doctor').length;
   const closed = careRows.filter((r) => r.resolvedByAgent).length;
+  const cited = careRows.reduce((n, r) =>
+    n + (r.adviceEvidence || []).filter((e) => e.source && e.source.verified).length, 0);
   console.log(`✅  ${careRows.length} care requests (${closed} closed by the agent, ${escalated} escalated)`);
+  console.log(`✅  ${careRows.reduce((n, r) => n + r.adviceIds.length, 0)} advice items recorded, ${cited} with a cited source`);
 
   // ── Call offers ─────────────────────────────────────────────────────────
   // Offered by clinicians, which is the only direction that exists. One has
@@ -1340,7 +1364,7 @@ async function seed() {
       note: 'To review your blood pressure readings and adjust your medication.',
       roomId: id(), createdAt: daysAgo(0.05), updatedAt: daysAgo(0.05),
     },
-    { // declined once already — the system came back with a new time
+    { // declined once already, the system came back with a new time
       id: id(), careRequestId: ngoziRequest?.id, patientId: uid.ngozi, doctorId: uid.kwame,
       proposedAt: at(0, 10, 0), mode: 'video', status: 'declined', attempt: 1,
       declineReason: 'I am at work at that time', respondedAt: daysAgo(0.6),
@@ -1366,7 +1390,7 @@ async function seed() {
   // ── What you can log in as ──────────────────────────────────────────────
   const line = '━'.repeat(62);
   console.log(`\n${line}\n`);
-  console.log('  DEMO ACCOUNTS — enter the phone number, tap Continue.');
+  console.log('  DEMO ACCOUNTS, enter the phone number, tap Continue.');
   console.log('  No code needed. Every account has history to look at.\n');
 
   console.log('  PATIENTS');

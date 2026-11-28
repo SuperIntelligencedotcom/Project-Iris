@@ -18,7 +18,7 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024 },
 });
 
-// GET /doctors/me — doctor's own profile
+// GET /doctors/me, doctor's own profile
 router.get('/me', auth, async (req, res) => {
   try {
     const user = await User.findByPk(req.user.id, {
@@ -34,7 +34,7 @@ router.get('/me', auth, async (req, res) => {
   }
 });
 
-// PATCH /doctors/me/profile — update doctor profile
+// PATCH /doctors/me/profile, update doctor profile
 router.patch('/me/profile', auth, upload.single('profilePhoto'), async (req, res) => {
   try {
     const fields = ['specialization', 'qualifications', 'registrationNo', 'experience', 'bio', 'consultationFee', 'currency', 'languages'];
@@ -54,7 +54,7 @@ router.patch('/me/profile', auth, upload.single('profilePhoto'), async (req, res
   }
 });
 
-// PUT /doctors/me/availability — set weekly schedule
+// PUT /doctors/me/availability, set weekly schedule
 router.put('/me/availability', auth, requireClinician, async (req, res) => {
   try {
     const { schedule } = req.body;
@@ -66,7 +66,7 @@ router.put('/me/availability', auth, requireClinician, async (req, res) => {
   }
 });
 
-// GET /doctors/me/appointments — this clinician's diary
+// GET /doctors/me/appointments, this clinician's diary
 router.get('/me/appointments', auth, requireClinician, async (req, res) => {
   try {
     const appointments = await Appointment.findAll({
@@ -83,7 +83,7 @@ router.get('/me/appointments', auth, requireClinician, async (req, res) => {
 /**
  * GET /doctors/me/patients
  *
- * The clinician's patient list — the view that replaced patients browsing
+ * The clinician's patient list, the view that replaced patients browsing
  * doctors. Everyone this clinician has seen or been assigned, plus the
  * unclaimed escalations waiting for someone to pick up, each carrying the
  * priority the engine computed and the reasons behind it.
@@ -169,7 +169,7 @@ router.get('/me/patients', auth, requireClinician, async (req, res) => {
       return {
         patient: p,
         // Priority comes from the open request. Someone with nothing open sits
-        // at the bottom of the list by design — they are not waiting on anyone.
+        // at the bottom of the list by design, they are not waiting on anyone.
         priorityScore: open?.priorityScore ?? 0,
         priorityBand: open?.priorityBand ?? 'low',
         priorityReasons: open?.priorityReasons ?? [],
@@ -227,7 +227,7 @@ router.get('/me/patients', auth, requireClinician, async (req, res) => {
 });
 
 /**
- * GET /doctors — the clinician directory.
+ * GET /doctors, the clinician directory.
  *
  * Clinician-only, and that is the point. A patient browsing a list of doctors
  * was the access-control problem this release exists to fix: patients reach

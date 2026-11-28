@@ -51,7 +51,7 @@ export default function Prescriptions() {
                   </div>
                   {rx.instructions && <Field label="Instructions" value={rx.instructions} />}
                   {rx.validUntil && <Field label="Valid until" value={rx.validUntil} />}
-                  {rx.pharmacyName && <Field label="Pharmacy" value={`${rx.pharmacyName}${rx.pharmacyAddress ? ' — ' + rx.pharmacyAddress : ''}`} />}
+                  {rx.pharmacyName && <Field label="Pharmacy" value={`${rx.pharmacyName}${rx.pharmacyAddress ? '' + rx.pharmacyAddress : ''}`} />}
                   <button
                     style={s.downloadBtn}
                     onClick={() => downloadPrescriptionPDF(rx, { name: 'Your Doctor' }, { name: user?.name, phone: user?.phone })}

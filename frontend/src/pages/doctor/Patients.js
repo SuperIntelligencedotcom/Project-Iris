@@ -19,7 +19,7 @@ import { c, grad, tone, band as BAND, BANDS, radius, shadow } from '../../theme'
  * every open case from red flags, vitals, vulnerability, waiting time and what
  * is circulating in the world this week, and this list reads top to bottom.
  *
- * The brief panel is the other half of the job — the full medical history,
+ * The brief panel is the other half of the job, the full medical history,
  * the agent's transcript and the reasoning behind the ranking, available
  * before the call starts and still open during it.
  */
@@ -228,7 +228,7 @@ function PatientRow({ row, rank, onOpen }) {
         </div>
 
         <p style={s.rowComplaint}>
-          {req?.chiefComplaint || req?.complaint || 'No open complaint — history only'}
+          {req?.chiefComplaint || req?.complaint || 'No open complaint, history only'}
         </p>
 
         {row.priorityReasons?.length > 0 && (
@@ -294,7 +294,7 @@ function Brief({ row, onClose, onChanged, onJoin }) {
 
   useEffect(() => {
     if (!requestId) {
-      // No open request — fall back to the medical record alone.
+      // No open request, fall back to the medical record alone.
       axios.get(`${API}/patients/${row.patient.id}/full-history`)
         .then(({ data: h }) => setData({
           careRequest: null,
@@ -356,7 +356,7 @@ function Brief({ row, onClose, onChanged, onJoin }) {
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={s.panelName}>{row.patient.name}</div>
             <div style={s.panelMeta}>
-              {profile?.gender || '—'}
+              {profile?.gender || ''}
               {profile?.dateOfBirth && ` · ${Math.floor((Date.now() - new Date(profile.dateOfBirth)) / 3.15576e10)} years`}
               {profile?.bloodType && ` · ${profile.bloodType}`}
               {row.patient.phone && ` · ${row.patient.phone}`}
@@ -368,7 +368,7 @@ function Brief({ row, onClose, onChanged, onJoin }) {
           <button data-compact style={s.close} onClick={onClose}><X size={20} /></button>
         </div>
 
-        {/* Allergies come first, always visible — this is the one thing that
+        {/* Allergies come first, always visible, this is the one thing that
             must never be buried behind a tab. */}
         {profile?.allergies && profile.allergies.toLowerCase() !== 'none known' && (
           <div style={s.allergy}>
@@ -414,7 +414,64 @@ function Brief({ row, onClose, onChanged, onJoin }) {
                         </Section>
                       )}
 
-                      <Section title={`How this was ranked — ${Math.round(row.priorityScore)} of 100`}>
+                      {/* What the safety gate found, in the patient's own
+                          words. A clinician should be able to see the cue
+                          that triggered this, not just a category. */}
+                      {data?.careRequest?.safetyBlockers?.length > 0 && (
+                        <Section title="What stopped this being closed with advice">
+                          {data.careRequest.safetyBlockers.map((b, i) => (
+                            <div key={i} style={s.blockerRow}>
+                              <span style={s.blockerLabel}>{b.label}</span>
+                              {b.cues?.length > 0 && (
+                                <span style={s.blockerCues}>
+                                  patient said {b.cues.slice(0, 3).map((q) => `"${q}"`).join(', ')}
+                                </span>
+                              )}
+                              {b.why && <span style={s.blockerWhy}>{b.why}</span>}
+                            </div>
+                          ))}
+                        </Section>
+                      )}
+
+                      {data?.careRequest?.verification && (
+                        <Section title="Independent safety check">
+                          <div style={{
+                            ...s.verifyBox,
+                            ...(data.careRequest.verification.cleared ? {} : s.verifyBoxVetoed),
+                          }}>
+                            <div style={s.verifyTop}>
+                              <span style={s.verifyVerdict}>
+                                {data.careRequest.verification.cleared ? 'Cleared for self-care' : 'Vetoed'}
+                              </span>
+                              <span style={s.verifySource}>
+                                {data.careRequest.verification.source}
+                                {data.careRequest.verification.confidence
+                                  ? ` · ${data.careRequest.verification.confidence} confidence`
+                                  : ''}
+                              </span>
+                            </div>
+                            {data.careRequest.verification.reason && (
+                              <p style={s.verifyReason}>{data.careRequest.verification.reason}</p>
+                            )}
+                            {data.careRequest.verification.concerns?.length > 0 && (
+                              <ul style={s.verifyConcerns}>
+                                {data.careRequest.verification.concerns.map((cn, i) => (
+                                  <li key={i} style={s.verifyConcern}>{cn}</li>
+                                ))}
+                              </ul>
+                            )}
+                            {data.careRequest.adviceIds?.length > 0
+                              && !data.careRequest.verification.cleared && (
+                              <p style={s.verifyNearly}>
+                                Advice the agent was about to give, and did not:{' '}
+                                {data.careRequest.adviceIds.join(', ')}
+                              </p>
+                            )}
+                          </div>
+                        </Section>
+                      )}
+
+                      <Section title={`How this was ranked, ${Math.round(row.priorityScore)} of 100`}>
                         <div style={s.scoreBar}>
                           <div style={{ ...s.scoreFill, width: `${row.priorityScore}%`, background: meta.tone.fill }} />
                         </div>
@@ -437,8 +494,7 @@ function Brief({ row, onClose, onChanged, onJoin }) {
                     </>
                   ) : (
                     <p style={s.body}>
-                      No open complaint. This patient is on your list from previous care —
-                      their history is in the other tabs.
+                      No open complaint. This patient is on your list from previous care, their history is in the other tabs.
                     </p>
                   )}
                 </>
@@ -461,8 +517,42 @@ function Brief({ row, onClose, onChanged, onJoin }) {
                       ))}
                     </div>
                   )}
-                  {data?.careRequest?.agentAdvice && (
-                    <Section title="Advice Iris already gave — do not repeat it">
+                  {data?.careRequest?.rulingOut?.length > 0 && (
+                    <Section title="What Iris ruled out, and on what grounds">
+                      {data.careRequest.rulingOut.map((line, i) => (
+                        <p key={i} style={s.ruleOutLine}>{line}</p>
+                      ))}
+                    </Section>
+                  )}
+
+                  {data?.careRequest?.adviceEvidence?.length > 0 && (
+                    <Section title="Advice already given, with its basis. Do not repeat it">
+                      {data.careRequest.adviceEvidence.map((item, i) => (
+                        <div key={item.id || i} style={s.evidenceRow}>
+                          <div style={s.evidenceClaim}>{item.claim}</div>
+                          <div style={s.evidenceMeta}>
+                            <span style={{
+                              ...s.strengthTag,
+                              ...(item.source?.verified ? s.strengthTagCited : {}),
+                            }}>
+                              {item.strengthWord || item.strength}
+                            </span>
+                            {item.source?.verified && (
+                              item.source.url
+                                ? <a href={item.source.url} target="_blank" rel="noreferrer" style={s.evidenceCite}>
+                                    {item.source.body}: {item.source.ref}
+                                  </a>
+                                : <span style={s.evidenceCitePlain}>{item.source.body}: {item.source.ref}</span>
+                            )}
+                          </div>
+                          {item.caveat && <div style={s.evidenceCaveat}>{item.caveat}</div>}
+                        </div>
+                      ))}
+                    </Section>
+                  )}
+
+                  {data?.careRequest?.agentAdvice && !data?.careRequest?.adviceEvidence?.length && (
+                    <Section title="Advice Iris already gave, do not repeat it">
                       <p style={s.body}>{data.careRequest.agentAdvice}</p>
                     </Section>
                   )}
@@ -488,8 +578,7 @@ function Brief({ row, onClose, onChanged, onJoin }) {
                         history.vitals.reduce((acc, v) => {
                           if (!acc[v.kind] || new Date(v.recordedAt) > new Date(acc[v.kind].recordedAt)) acc[v.kind] = v;
                           return acc;
-                        }, {}),
-                      ).map((v) => (
+                        }, {})).map((v) => (
                         <div key={v.kind} style={s.vitalRow}>
                           <span style={s.vitalName}>{v.kind.replace(/_/g, ' ')}</span>
                           <span style={{
@@ -530,7 +619,7 @@ function Brief({ row, onClose, onChanged, onJoin }) {
                         <div key={cs.id} style={s.recordRow}>
                           <div style={s.recordTop}>
                             <span style={s.recordDate}>{new Date(cs.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-                            <span style={s.recordDoctor}>{cs.doctor?.name || '—'}</span>
+                            <span style={s.recordDoctor}>{cs.doctor?.name || ''}</span>
                           </div>
                           {cs.diagnosis && <p style={s.recordText}><strong>Diagnosis:</strong> {cs.diagnosis}</p>}
                           {cs.treatmentPlan && <p style={s.recordText}><strong>Plan:</strong> {cs.treatmentPlan}</p>}
@@ -548,7 +637,7 @@ function Brief({ row, onClose, onChanged, onJoin }) {
                               <span style={s.recordDate}><Pill size={12} strokeWidth={2.2} /> {new Date(rx.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                             </div>
                             {meds.map((m, i) => (
-                              <p key={i} style={s.recordText}>{m.name} {m.dose} — {m.frequency}</p>
+                              <p key={i} style={s.recordText}>{m.name} {m.dose}, {m.frequency}</p>
                             ))}
                           </div>
                         );
@@ -597,7 +686,7 @@ function Brief({ row, onClose, onChanged, onJoin }) {
                   <span>
                     Already offered{' '}
                     <strong>{new Date(row.pendingOffer.proposedAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</strong>
-                    {row.pendingOffer.attempt > 1 && ` (offer ${row.pendingOffer.attempt})`} — waiting on them.
+                    {row.pendingOffer.attempt > 1 && ` (offer ${row.pendingOffer.attempt})`}, waiting on them.
                   </span>
                 </div>
               ) : (
@@ -629,7 +718,7 @@ function Brief({ row, onClose, onChanged, onJoin }) {
                     style={s.noteInput}
                     value={offerNote}
                     onChange={(e) => setOfferNote(e.target.value)}
-                    placeholder="A line for the patient — e.g. To review your blood pressure readings"
+                    placeholder="A line for the patient, e.g. To review your blood pressure readings"
                   />
                   <div style={s.footBtns}>
                     {row.openRequest?.status === 'awaiting_doctor' && (
@@ -667,7 +756,7 @@ function Field({ label, value }) {
   return (
     <div style={s.field}>
       <div style={s.fieldLabel}>{label}</div>
-      <div style={{ ...s.fieldValue, color: value ? c.body : c.faint }}>{value || '—'}</div>
+      <div style={{ ...s.fieldValue, color: value ? c.body : c.faint }}>{value || ''}</div>
     </div>
   );
 }
@@ -757,6 +846,32 @@ const s = {
   turnAgent: { background: c.accentWash, border: `1px solid ${c.accentLine}` },
   turnWho: { fontSize: 10.5, fontWeight: 750, textTransform: 'uppercase', letterSpacing: '0.07em', color: c.faint, marginBottom: 5 },
   turnText: { fontSize: 13.5, color: c.body, lineHeight: 1.6, whiteSpace: 'pre-wrap' },
+
+  blockerRow: { display: 'flex', flexDirection: 'column', gap: 3, background: tone.critical.wash, border: `1px solid ${tone.critical.line}`, borderRadius: radius.sm, padding: '10px 13px', marginBottom: 8 },
+  blockerLabel: { fontSize: 13.5, fontWeight: 750, color: tone.critical.text },
+  blockerCues: { fontSize: 12.5, color: c.body, fontStyle: 'italic' },
+  blockerWhy: { fontSize: 12, color: c.muted, lineHeight: 1.5 },
+
+  verifyBox: { background: tone.steady.wash, border: `1px solid ${tone.steady.line}`, borderRadius: radius.md, padding: '13px 15px' },
+  verifyBoxVetoed: { background: tone.high.wash, borderColor: tone.high.line },
+  verifyTop: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginBottom: 6 },
+  verifyVerdict: { fontSize: 13.5, fontWeight: 750, color: c.ink },
+  verifySource: { fontSize: 11.5, color: c.muted, fontWeight: 650 },
+  verifyReason: { fontSize: 13, color: c.body, lineHeight: 1.6, margin: '0 0 6px' },
+  verifyConcerns: { margin: '0 0 6px', paddingLeft: 18 },
+  verifyConcern: { fontSize: 12.5, color: c.body, lineHeight: 1.5 },
+  verifyNearly: { fontSize: 12, color: c.muted, margin: '6px 0 0', paddingTop: 6, borderTop: `1px solid ${c.lineSoft}` },
+
+  ruleOutLine: { fontSize: 13.5, color: c.body, lineHeight: 1.6, margin: '0 0 7px', paddingLeft: 12, borderLeft: `2px solid ${tone.steady.line}` },
+
+  evidenceRow: { background: '#fff', border: `1px solid ${c.line}`, borderRadius: radius.sm, padding: '11px 13px', marginBottom: 8 },
+  evidenceClaim: { fontSize: 13.5, color: c.ink, fontWeight: 650, lineHeight: 1.5, marginBottom: 6 },
+  evidenceMeta: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  strengthTag: { fontSize: 10.5, fontWeight: 700, color: c.muted, background: c.canvasAlt, border: `1px solid ${c.line}`, borderRadius: radius.pill, padding: '2px 9px' },
+  strengthTagCited: { color: tone.steady.text, background: tone.steady.wash, borderColor: tone.steady.line },
+  evidenceCite: { fontSize: 11.5, color: c.accent, fontWeight: 650, textDecoration: 'underline', textUnderlineOffset: 2 },
+  evidenceCitePlain: { fontSize: 11.5, color: c.muted, fontWeight: 650 },
+  evidenceCaveat: { fontSize: 12, color: tone.high.text, lineHeight: 1.5, marginTop: 6, paddingTop: 6, borderTop: `1px solid ${c.lineSoft}` },
 
   field: { marginBottom: 15 },
   fieldLabel: { fontSize: 11, fontWeight: 750, color: c.faint, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 },

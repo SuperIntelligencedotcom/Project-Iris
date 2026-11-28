@@ -101,7 +101,7 @@ function initSocket(io) {
  * @param {object} [opts]
  * @param {string} [opts.toUser]   a single user id
  * @param {boolean} [opts.toClinicians]  every connected clinician
- * When neither target is given, clinicians get it — every event defined so
+ * When neither target is given, clinicians get it, every event defined so
  * far is queue news.
  */
 function emit(event, payload, opts = {}) {

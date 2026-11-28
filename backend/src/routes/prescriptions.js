@@ -3,7 +3,7 @@ const router = express.Router();
 const { Prescription, Consultation, User } = require('../models');
 const { auth, requireVerified } = require('../middleware/auth');
 
-// POST /prescriptions — doctor creates prescription
+// POST /prescriptions, doctor creates prescription
 router.post('/', auth, requireVerified, async (req, res) => {
   try {
     const { consultationId, medications, instructions, validUntil } = req.body;
@@ -24,7 +24,7 @@ router.post('/', auth, requireVerified, async (req, res) => {
   }
 });
 
-// GET /prescriptions/:id — get single prescription with doctor + patient info
+// GET /prescriptions/:id, get single prescription with doctor + patient info
 router.get('/:id', auth, async (req, res) => {
   try {
     const prescription = await Prescription.findByPk(req.params.id, {
@@ -43,7 +43,7 @@ router.get('/:id', auth, async (req, res) => {
   }
 });
 
-// GET /prescriptions/patient/:patientId — all prescriptions for patient
+// GET /prescriptions/patient/:patientId, all prescriptions for patient
 router.get('/patient/:patientId', auth, async (req, res) => {
   try {
     const prescriptions = await Prescription.findAll({

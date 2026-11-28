@@ -7,7 +7,7 @@ import {
 import { c, grad, radius } from '../../theme';
 
 /**
- * Example call — a self-contained walkthrough of what a real consultation
+ * Example call, a self-contained walkthrough of what a real consultation
  * looks and feels like. No camera, no microphone, no second device, no
  * network: the other person is scripted, so the screen can be demonstrated
  * to anyone, anywhere.
@@ -44,7 +44,7 @@ export default function DemoCall() {
   return <CallScreen mode={mode} onExit={() => navigate('/demo')} />;
 }
 
-/* ─── Chooser — two buttons, nothing to get wrong ──────────────────────────── */
+/* ─── Chooser, two buttons, nothing to get wrong ──────────────────────────── */
 
 function Chooser() {
   const navigate = useNavigate();
@@ -73,7 +73,7 @@ function Chooser() {
           <span style={ch.optIcon}><Phone size={22} color="#fff" strokeWidth={1.9} /></span>
           <span style={{ textAlign: 'left' }}>
             <span style={ch.optTitle}>Phone call</span>
-            <span style={ch.optDesc}>Voice only — works on a weak signal</span>
+            <span style={ch.optDesc}>Voice only, works on a weak signal</span>
           </span>
         </button>
       </div>
@@ -97,7 +97,7 @@ function CallScreen({ mode, onExit }) {
   const [signal, setSignal] = useState('strong');     // strong → weak, to show the fallback
   const chatEndRef = useRef(null);
 
-  // Ring for a moment, then connect — the real thing feels like this.
+  // Ring for a moment, then connect, the real thing feels like this.
   useEffect(() => {
     const t = setTimeout(() => setPhase('connected'), 2600);
     return () => clearTimeout(t);
@@ -117,7 +117,7 @@ function CallScreen({ mode, onExit }) {
     if (line) setTranscript((t) => [...t, { ...line, id: `${line.at}` }]);
   }, [seconds, phase]);
 
-  // Around 48s the signal drops — this is how the real app explains itself
+  // Around 48s the signal drops, this is how the real app explains itself
   useEffect(() => {
     if (seconds === 48) setSignal('weak');
   }, [seconds]);
@@ -133,7 +133,7 @@ function CallScreen({ mode, onExit }) {
 
   return (
     <div style={cs.page}>
-      {/* Demo ribbon — nobody should mistake this for a real consultation */}
+      {/* Demo ribbon, nobody should mistake this for a real consultation */}
       <div style={cs.ribbon}>Example call · nothing is recorded</div>
 
       {/* ── Stage ─────────────────────────────────────────────────────────── */}
@@ -159,7 +159,7 @@ function CallScreen({ mode, onExit }) {
           )}
         </div>
 
-        {/* Live caption of the last thing said — accessible, and clear on a small screen */}
+        {/* Live caption of the last thing said, accessible, and clear on a small screen */}
         {phase === 'connected' && lastSpoken && (
           <div key={lastSpoken.id} className="fade-up" style={cs.caption}>{lastSpoken.text}</div>
         )}
@@ -180,7 +180,7 @@ function CallScreen({ mode, onExit }) {
 
         {/* Top status strip */}
         <div style={cs.topStrip}>
-          <span style={cs.clock}>{phase === 'connected' ? clock : '—:—'}</span>
+          <span style={cs.clock}>{phase === 'connected' ? clock : ', :'}</span>
           <span style={cs.signal}>
             <Signal size={13} strokeWidth={2.2} />
             {signal === 'strong' ? 'Good signal' : 'Weak signal'}
@@ -196,7 +196,7 @@ function CallScreen({ mode, onExit }) {
         )}
       </div>
 
-      {/* ── Controls — large, labelled, impossible to mis-tap ─────────────── */}
+      {/* ── Controls, large, labelled, impossible to mis-tap ─────────────── */}
       <div style={cs.controls}>
         <Control label={micOn ? 'Mute' : 'Unmute'} active={micOn} onClick={() => setMicOn((v) => !v)}
                  icon={micOn ? Mic : MicOff} />
@@ -254,7 +254,7 @@ function CallScreen({ mode, onExit }) {
 
 /**
  * A stand-in for a person's video. Real footage would be colour, so instead
- * this is a soft monochrome sphere that brightens while they speak — it reads
+ * this is a soft monochrome sphere that brightens while they speak, it reads
  * as "someone is there" without pretending to be a photograph.
  */
 function Portrait({ initial, speaking, large, small, framed }) {
@@ -281,7 +281,7 @@ function Portrait({ initial, speaking, large, small, framed }) {
   );
 }
 
-/** Voice-call waveform — the monochrome substitute for a "connected" light. */
+/** Voice-call waveform, the monochrome substitute for a "connected" light. */
 function Waveform({ active }) {
   const bars = [0.5, 0.8, 0.35, 1, 0.6, 0.9, 0.45, 0.75, 0.55];
   return (

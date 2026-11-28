@@ -42,7 +42,7 @@ async function findUserByPhone(phone) {
   const canonical = await User.findOne({ where: { phone: canonicalPhone(phone) } });
   if (canonical) return canonical;
 
-  // Fall back to comparing digits. Small user table — fine to scan.
+  // Fall back to comparing digits. Small user table, fine to scan.
   // A leading 0 is a national trunk prefix, not part of the number, so
   // "0712 000 001" and "+254 712 000 001" are the same person.
   const trunkless = (x) => x.replace(/^0+/, '');
@@ -59,7 +59,7 @@ async function findUserByPhone(phone) {
   }) || null;
 }
 
-// POST /auth/request-otp — always sets demo OTP silently
+// POST /auth/request-otp, always sets demo OTP silently
 router.post('/request-otp', async (req, res) => {
   try {
     const { phone } = req.body;
@@ -153,8 +153,7 @@ router.post('/complete-profile', upload.single('credential'), async (req, res) =
  * GET /auth/demo-accounts
  *
  * The seeded cast, for the one-tap sign-in list. Only accounts that came
- * from the seed are returned — they are the ones with a profile attached —
- * so throwaway accounts made while testing never show up here.
+ * from the seed are returned, they are the ones with a profile attached, * so throwaway accounts made while testing never show up here.
  */
 /** First condition only, with bracketed asides removed. */
 function summarise(text) {
@@ -163,7 +162,7 @@ function summarise(text) {
     .replace(/\s{2,}/g, ' ')
     .trim();
   if (!cleaned || /^none\b/i.test(cleaned)) return '';
-  const first = cleaned.split(/[,;\n]|\.\s/)[0].trim().replace(/[.,;]$/, '');
+  const first = cleaned.split(/[;\n]|\.\s/)[0].trim().replace(/[.;]$/, '');
   return first.length > 52 ? `${first.slice(0, 52).trimEnd()}…` : first;
 }
 
@@ -185,7 +184,7 @@ router.get('/demo-accounts', async (req, res) => {
       role: u.role,
       // A one-line hint of what you will find inside that account.
       // Conditions are written like "Asthma (mild persistent, diagnosed
-      // 2015), Iron deficiency" — so drop the bracketed asides BEFORE
+      // 2015), Iron deficiency", so drop the bracketed asides BEFORE
       // splitting, or the line breaks mid-parenthesis.
       detail: u.doctorProfile?.specialization
         || summarise(u.patientProfile?.existingConditions)

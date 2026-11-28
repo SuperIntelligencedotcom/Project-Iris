@@ -108,7 +108,7 @@ export default function PatientDashboard() {
         <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
           <span style={st.irisTitle}>Tell Iris what is wrong</span>
           <span style={st.irisText}>
-            Speak or type. Most things get sorted here and then — no appointment, no waiting.
+            Speak or type. Most things get sorted here and then, no appointment, no waiting.
           </span>
         </span>
         <ArrowRight size={20} color="#fff" style={{ flexShrink: 0 }} />
@@ -206,7 +206,7 @@ export default function PatientDashboard() {
           {awaitingDoctor.length > 0 && (
             <p style={st.waitingNote}>
               {awaitingDoctor.length === 1 ? 'One case is' : `${awaitingDoctor.length} cases are`} with a doctor.
-              They will send you a call invitation — you do not need to book anything.
+              They will send you a call invitation, you do not need to book anything.
             </p>
           )}
         </Card>
@@ -249,7 +249,7 @@ function NextAppointment({ appt, isLive, onJoin }) {
       <div style={st.apptTop}>
         <span style={st.apptAvatar}>{appt.doctor?.name?.[0]?.toUpperCase() || 'D'}</span>
         <span style={{ minWidth: 0, flex: 1 }}>
-          <span style={st.apptName}>Dr. {appt.doctor?.name?.replace(/^Dr\.?\s*/i, '') || '—'}</span>
+          <span style={st.apptName}>Dr. {appt.doctor?.name?.replace(/^Dr\.?\s*/i, '') || ''}</span>
           <span style={st.apptSpec}>{appt.doctor?.doctorProfile?.specialization || 'General practice'}</span>
         </span>
         {isLive && <span style={st.liveChip}><LiveDot dark /> Live</span>}

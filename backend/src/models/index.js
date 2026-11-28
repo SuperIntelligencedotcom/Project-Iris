@@ -206,7 +206,7 @@ const Payment = sequelize.define('Payment', {
 // ─── CareRequest ──────────────────────────────────────────────────────────────
 // The entry point for every patient. A patient does not pick a doctor; they
 // leave a complaint, and the Iris agent works it. Only when the agent cannot
-// close the issue does this become a doctor's problem — which is why
+// close the issue does this become a doctor's problem, which is why
 // `status` starts at `agent_active` and not at "booked".
 const CareRequest = sequelize.define('CareRequest', {
   id:               { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
@@ -215,22 +215,36 @@ const CareRequest = sequelize.define('CareRequest', {
   chiefComplaint:   { type: DataTypes.STRING },
   conversation:     { type: DataTypes.JSON, defaultValue: [] },
   agentAdvice:      { type: DataTypes.TEXT },   // what the agent told them to do
+  // The ids of the advice items given, from services/evidence.js. Kept so a
+  // later visit can exclude them: repeating advice that has already failed is
+  // the scripted behaviour this release exists to remove.
+  adviceIds:        { type: DataTypes.JSON, defaultValue: [] },
+  // The evidence behind that advice, as shown to the patient and to the
+  // doctor. Stored rather than regenerated, so the record is what was said.
+  adviceEvidence:   { type: DataTypes.JSON, defaultValue: [] },
+  // What the agent ruled out, and on what grounds
+  rulingOut:        { type: DataTypes.JSON, defaultValue: [] },
+  agentCategory:    { type: DataTypes.STRING },
+  // The verdict of the independent safety check, and what blocked a
+  // resolution. Stored so a clinician can see that something was checked,
+  // by what, and what it nearly said to the patient.
+  verification:     { type: DataTypes.JSON },
+  safetyBlockers:   { type: DataTypes.JSON, defaultValue: [] },
   agentSummary:     { type: DataTypes.TEXT },   // the clinical briefing
   triageLevel:      { type: DataTypes.ENUM('routine','urgent','emergency'), defaultValue: 'routine' },
   status: {
     type: DataTypes.ENUM(
       'agent_active',     // the agent is still working the problem
-      'resolved_by_agent',// closed without a doctor — the goal
+      'resolved_by_agent',// closed without a doctor, the goal
       'awaiting_doctor',  // escalated, no doctor has picked it up
       'doctor_assigned',  // a doctor owns it
-      'closed',
-    ),
+      'closed'),
     defaultValue: 'agent_active',
   },
   resolvedByAgent:  { type: DataTypes.BOOLEAN, defaultValue: false },
   escalationReason: { type: DataTypes.TEXT },
   assignedDoctorId: { type: DataTypes.UUID },
-  // Priority, recomputed by services/priority.js — never written by a client
+  // Priority, recomputed by services/priority.js, never written by a client
   priorityScore:    { type: DataTypes.FLOAT, defaultValue: 0 },
   priorityBand:     { type: DataTypes.ENUM('critical','high','medium','low'), defaultValue: 'low' },
   priorityReasons:  { type: DataTypes.JSON, defaultValue: [] },
@@ -324,7 +338,7 @@ const CaregiverLink = sequelize.define('CaregiverLink', {
 });
 
 // ─── HealthSignal ─────────────────────────────────────────────────────────────
-// What is actually happening in the world right now — outbreaks, seasonal
+// What is actually happening in the world right now, outbreaks, seasonal
 // surges, drug shortages. Refreshed in the background and folded into every
 // priority score, so "fever in a dengue surge" outranks "fever" on its own.
 const HealthSignal = sequelize.define('HealthSignal', {
@@ -333,7 +347,7 @@ const HealthSignal = sequelize.define('HealthSignal', {
   region:     { type: DataTypes.STRING, defaultValue: 'global' },
   keywords:   { type: DataTypes.TEXT },     // comma-separated symptom terms to match on
   trend:      { type: DataTypes.ENUM('surging','rising','steady','falling'), defaultValue: 'steady' },
-  weight:     { type: DataTypes.FLOAT, defaultValue: 0 },  // 0–30 added to a score
+  weight:     { type: DataTypes.FLOAT, defaultValue: 0 },  // 0 to 30 added to a score
   note:       { type: DataTypes.TEXT },
   source:     { type: DataTypes.STRING },
   fetchedAt:  { type: DataTypes.DATE },

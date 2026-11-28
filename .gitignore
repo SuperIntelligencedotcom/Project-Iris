@@ -3,3 +3,4 @@ node_modules/
 *.db
 /backend/src/uploads/*
 !backend/src/uploads/.gitkeep
+.DS_Store

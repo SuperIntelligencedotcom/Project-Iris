@@ -42,8 +42,7 @@ function converse(answers, { maxTurns = 14 } = {}) {
 // ─── It picks the right playbook ──────────────────────────────────────────────
 // The matcher used to be a ladder where the first regex won, with generic
 // words near the top. "My ankle is swollen and sore" hit /sore/ in the skin
-// branch, and the agent advised the patient to change their washing powder —
-// a confidently wrong answer, which is the worst kind this product can give.
+// branch, and the agent advised the patient to change their washing powder, // a confidently wrong answer, which is the worst kind this product can give.
 
 const CATEGORIES = [
   ['I twisted my right ankle playing football. It is swollen and sore but I can still walk on it.', 'musculoskeletal'],

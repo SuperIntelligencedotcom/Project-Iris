@@ -75,18 +75,6 @@ export default function Care() {
     }
   };
 
-  const reopen = async () => {
-    try {
-      const { data } = await axios.post(`${API}/care-requests/${careRequest.id}/reopen`, {});
-      setInitialMessages(data.conversation || []);
-      setCareRequest(data);
-      setOutcome(null);
-      setComplaint('');
-    } catch {
-      setError(t('flow.care.error'));
-    }
-  };
-
   // ── In conversation ───────────────────────────────────────────────────────
   if (careRequest) {
     return (
@@ -109,8 +97,12 @@ export default function Care() {
               {t('flow.care.back')} <ArrowRight size={16} />
             </button>
             {outcome.outcome === 'resolved' && (
-              <button className="press" style={s.afterSecondary} onClick={reopen}>
-                {t('flow.care.notHelped')}
+              <button
+                className="press"
+                style={s.afterSecondary}
+                onClick={() => { setCareRequest(null); setComplaint(''); setOutcome(null); setStarting(false); }}
+              >
+                This did not help, tell Iris again
               </button>
             )}
             {outcome.outcome !== 'resolved' && (
@@ -127,8 +119,11 @@ export default function Care() {
     <Layout title={t('flow.care.title')} back="/dashboard">
       <div style={s.hero} className="fade-up">
         <span style={s.heroIcon}><Sparkles size={22} color="#fff" strokeWidth={2.1} /></span>
-        <h1 style={s.heroTitle}>{t('flow.care.hero')}</h1>
-        <p style={s.heroText}>{t('flow.care.heroText')}</p>
+        <h1 style={s.heroTitle}>What is going on?</h1>
+        <p style={s.heroText}>
+          Write it however it comes out. Iris reads all of it — there is no word limit and
+          nothing gets cut off. Most things get sorted here and then, without an appointment.
+        </p>
       </div>
 
       <Card padding={22}>
@@ -145,9 +140,7 @@ export default function Care() {
           rows={6}
           autoFocus
         />
-        <div style={s.counter}>
-          {complaint.trim().split(/\s+/).filter(Boolean).length} {t('flow.care.words')}
-        </div>
+        <div style={s.counter}>{complaint.trim().split(/\s+/).filter(Boolean).length} words — write as much as you want</div>
 
         <button
           className="press"

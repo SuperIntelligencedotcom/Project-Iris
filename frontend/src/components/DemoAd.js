@@ -13,7 +13,7 @@ import { c, grad, iris, tone, radius, shadow } from '../theme';
  * loading a video file: each scene is laid out in the same components the
  * product uses, and the narration is read by the best speech voice the
  * viewer's browser has installed. That means no hosting, no bandwidth, and a
- * voice that is free and — on any current browser — a neural one rather than
+ * voice that is free and, on any current browser, a neural one rather than
  * the flat synthesiser everyone recognises as a robot.
  *
  * Scene timing follows the narration: each scene ends when its line has
@@ -54,7 +54,7 @@ const SCENES = [
   {
     id: 'queue',
     kicker: 'The doctor sees',
-    line: "And a doctor opens a list ranked by who needs them most — red flags, failing vitals, and what is circulating in the world this week.",
+    line: "And a doctor opens a list ranked by who needs them most, red flags, failing vitals, and what is circulating in the world this week.",
     floor: 7500,
     render: (t) => <SceneQueue t={t} />,
   },
@@ -77,7 +77,7 @@ const SCENES = [
 export default function DemoAd({ onClose, embedded }) {
   const [playing, setPlaying] = useState(false);
   const [index, setIndex] = useState(0);
-  const [progress, setProgress] = useState(0);       // 0–1 within the scene
+  const [progress, setProgress] = useState(0);       // 0 to 1 within the scene
   const [muted, setMuted] = useState(false);
   const [captions, setCaptions] = useState(true);
   const [voiceName, setVoiceName] = useState('');
@@ -175,7 +175,7 @@ export default function DemoAd({ onClose, embedded }) {
           {!playing && !finished && index === 0 && (
             <button className="press" style={s.bigPlay} onClick={play}>
               <Play size={30} fill="#fff" style={{ marginLeft: 4 }} />
-              <span style={s.bigPlayLabel}>Watch — 50 seconds</span>
+              <span style={s.bigPlayLabel}>Watch, 50 seconds</span>
             </button>
           )}
 
@@ -247,7 +247,7 @@ export default function DemoAd({ onClose, embedded }) {
         </div>
 
         <div style={s.voiceNote}>
-          Narrated live by your browser's own speech voice{voiceName ? ` — ${voiceName}` : ''}. No file to download.
+          Narrated live by your browser's own speech voice{voiceName ? `, ${voiceName}` : ''}. No file to download.
         </div>
       </div>
     </div>
@@ -294,7 +294,7 @@ function SceneListen({ t }) {
         <div style={sc.phoneTop}>
           <span style={sc.irisDot}><Sparkles size={11} color="#fff" strokeWidth={2.4} /></span>
           <span style={sc.phoneTitle}>Iris</span>
-          <span style={{ ...sc.phoneState, opacity: t < 0.68 ? 1 : 0 }}>Listening — take your time</span>
+          <span style={{ ...sc.phoneState, opacity: t < 0.68 ? 1 : 0 }}>Listening, take your time</span>
         </div>
         <div style={sc.bubbleMine}>
           {full.slice(0, chars)}
@@ -302,10 +302,10 @@ function SceneListen({ t }) {
         </div>
         <div style={{ ...sc.micRow, opacity: t < 0.72 ? 1 : 0.25 }}>
           <span style={sc.micCircle} className="pulse-ring"><Mic size={17} color="#fff" /></span>
-          <span style={sc.micHint}>Pauses are fine — it waits.</span>
+          <span style={sc.micHint}>Pauses are fine, it waits.</span>
         </div>
         <div style={{ ...sc.bubbleTheirs, opacity: rise(t, 0.74) }}>
-          Thank you — the long shifts and low fluids are almost certainly part of it.
+          Thank you, the long shifts and low fluids are almost certainly part of it.
         </div>
       </div>
     </div>
@@ -322,7 +322,7 @@ function SceneResolve({ t }) {
   return (
     <div style={sc.wrap}>
       <div style={{ ...sc.resolveBadge, opacity: rise(t, 0) }}>
-        <CheckCircle2 size={16} strokeWidth={2.4} /> Sorted — no doctor needed
+        <CheckCircle2 size={16} strokeWidth={2.4} /> Sorted, no doctor needed
       </div>
       <div style={sc.planCard}>
         {PLAN.map((p, i) => (
@@ -336,7 +336,7 @@ function SceneResolve({ t }) {
           </div>
         ))}
         <div style={{ ...sc.planFoot, opacity: rise(t, 0.68) }}>
-          Settles within 24–48 hours. Come back if it does not.
+          Settles within 24 to 48 hours. Come back if it does not.
         </div>
       </div>
       <div style={{ ...sc.stat, opacity: rise(t, 0.8) }}>
@@ -445,7 +445,7 @@ function SceneCall({ t }) {
 
       {replaced && (
         <div style={sc.callNew} className="fade-up">
-          <div style={sc.callNewBadge}>New time for you — sent automatically</div>
+          <div style={sc.callNewBadge}>New time for you, sent automatically</div>
           <div style={sc.callNewTime}>Tomorrow at 18:00</div>
           <div style={sc.callNewFoot}>You did not have to find it.</div>
         </div>
