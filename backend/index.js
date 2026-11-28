@@ -8,41 +8,36 @@ const path = require('path');
 const { sequelize } = require('./src/models');
 const { initSocket } = require('./src/utils/socket');
 
-const authRoutes = require('./src/routes/auth');
-const consultationRoutes = require('./src/routes/consultations');
-const prescriptionRoutes = require('./src/routes/prescriptions');
-const adminRoutes = require('./src/routes/admin');
-
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: { origin: process.env.CLIENT_URL || 'http://localhost:3000', methods: ['GET', 'POST'] },
+  cors: { origin: process.env.CLIENT_URL || 'http://localhost:3000', methods: ['GET','POST','PATCH'] },
 });
 
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:3000' }));
 app.use(express.json());
 app.use('/uploads', express.static(path.join(__dirname, 'src/uploads')));
 
-app.use('/api/auth', authRoutes);
-app.use('/api/consultations', consultationRoutes);
-app.use('/api/prescriptions', prescriptionRoutes);
-app.use('/api/admin', adminRoutes);
+app.use('/api/auth',          require('./src/routes/auth'));
+app.use('/api/patients',      require('./src/routes/patients'));
+app.use('/api/doctors',       require('./src/routes/doctors'));
+app.use('/api/appointments',  require('./src/routes/appointments'));
+app.use('/api/consultations', require('./src/routes/consultations'));
+app.use('/api/prescriptions', require('./src/routes/prescriptions'));
+app.use('/api/referrals',     require('./src/routes/referrals'));
+app.use('/api/payments',      require('./src/routes/payments'));
+app.use('/api/admin',         require('./src/routes/admin'));
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 
 initSocket(io);
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 
 sequelize.sync({ alter: true })
   .then(() => {
     server.listen(PORT, () => {
-      console.log(`\n🏥 Telemedicine backend running on port ${PORT}`);
-      console.log(`📡 Socket.IO ready`);
-      console.log(`🗄️  Database synced\n`);
+      console.log(`\n🏥 Telemedicine backend on port ${PORT}`);
     });
   })
-  .catch((err) => {
-    console.error('Database sync failed:', err);
-    process.exit(1);
-  });
+  .catch((err) => { console.error('DB sync failed:', err.message); process.exit(1); });

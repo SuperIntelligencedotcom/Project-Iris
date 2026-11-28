@@ -1,23 +1,30 @@
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
+const path = require('path');
 const { v4: uuidv4 } = require('uuid');
-const { Consultation, User, Patient, Prescription, Message } = require('../models');
+const { Consultation, User, PatientProfile, Prescription, Message, Referral } = require('../models');
 const { auth, requireVerified } = require('../middleware/auth');
 
-// GET /consultations — list for current user
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, path.join(__dirname, '../uploads')),
+    filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+// GET /consultations
 router.get('/', auth, async (req, res) => {
   try {
-    const where = req.user.role === 'patient'
-      ? { patientId: req.user.id }
-      : { doctorId: req.user.id };
-
+    const where = req.user.role === 'patient' ? { patientId: req.user.id } : { doctorId: req.user.id };
     const consultations = await Consultation.findAll({
       where,
       include: [
-        { model: User, as: 'patient', attributes: ['id', 'name', 'phone'] },
-        { model: User, as: 'doctor', attributes: ['id', 'name', 'specialization'] },
+        { model: User, as: 'patient', attributes: ['id','name','phone'] },
+        { model: User, as: 'doctor', attributes: ['id','name'] },
       ],
-      order: [['createdAt', 'DESC']],
+      order: [['createdAt','DESC']],
     });
     res.json(consultations);
   } catch (err) {
@@ -25,56 +32,34 @@ router.get('/', auth, async (req, res) => {
   }
 });
 
-// POST /consultations — patient starts a new consultation
+// POST /consultations
 router.post('/', auth, async (req, res) => {
   try {
-    const { symptoms, preferredDoctorId } = req.body;
-
-    // Find an available doctor if none specified
-    let doctorId = preferredDoctorId;
-    if (!doctorId) {
-      const doctor = await User.findOne({ where: { role: 'doctor', credentialStatus: 'approved', isOnline: true } });
-      if (!doctor) {
-        // No one online — still create so it queues
-        const anyDoctor = await User.findOne({ where: { role: 'doctor', credentialStatus: 'approved' } });
-        doctorId = anyDoctor?.id;
-      } else {
-        doctorId = doctor.id;
-      }
-    }
-
-    if (!doctorId) return res.status(503).json({ error: 'No doctors available. Try again soon.' });
-
+    const { appointmentId, patientId, doctorId, symptoms, roomId } = req.body;
     const consultation = await Consultation.create({
-      patientId: req.user.id,
-      doctorId,
+      appointmentId: appointmentId || null,
+      patientId: patientId || req.user.id,
+      doctorId: doctorId || req.body.doctorId,
       symptoms,
       status: 'waiting',
-      roomId: uuidv4(),
+      roomId: roomId || uuidv4(),
     });
-
-    const full = await Consultation.findByPk(consultation.id, {
-      include: [
-        { model: User, as: 'patient', attributes: ['id', 'name', 'phone'] },
-        { model: User, as: 'doctor', attributes: ['id', 'name', 'specialization'] },
-      ],
-    });
-
-    res.status(201).json(full);
+    res.status(201).json(consultation);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// GET /consultations/:id — full detail with messages and prescriptions
+// GET /consultations/:id
 router.get('/:id', auth, async (req, res) => {
   try {
     const consultation = await Consultation.findByPk(req.params.id, {
       include: [
-        { model: User, as: 'patient', attributes: ['id', 'name', 'phone'] },
-        { model: User, as: 'doctor', attributes: ['id', 'name', 'specialization', 'licenseNumber'] },
+        { model: User, as: 'patient', attributes: ['id','name','phone'], include: [{ model: PatientProfile, as: 'patientProfile' }] },
+        { model: User, as: 'doctor', attributes: ['id','name'] },
         { model: Message },
         { model: Prescription },
+        { model: Referral },
       ],
     });
     if (!consultation) return res.status(404).json({ error: 'Not found' });
@@ -84,21 +69,16 @@ router.get('/:id', auth, async (req, res) => {
   }
 });
 
-// PATCH /consultations/:id — update status/notes/diagnosis
-router.patch('/:id', auth, requireVerified, async (req, res) => {
+// PATCH /consultations/:id
+router.patch('/:id', auth, async (req, res) => {
   try {
-    const { status, notes, diagnosis, mode } = req.body;
     const consultation = await Consultation.findByPk(req.params.id);
     if (!consultation) return res.status(404).json({ error: 'Not found' });
-
+    const allowed = ['status','mode','symptoms','examinationFindings','diagnosis','treatmentPlan','clinicalNotes','followUpDate','followUpNotes','outcome'];
     const updates = {};
-    if (status) updates.status = status;
-    if (notes) updates.notes = notes;
-    if (diagnosis) updates.diagnosis = diagnosis;
-    if (mode) updates.mode = mode;
-    if (status === 'active' && !consultation.startTime) updates.startTime = new Date();
-    if (status === 'completed') updates.endTime = new Date();
-
+    allowed.forEach((f) => { if (req.body[f] !== undefined) updates[f] = req.body[f]; });
+    if (updates.status === 'active' && !consultation.startTime) updates.startTime = new Date();
+    if (updates.status === 'completed') updates.endTime = new Date();
     await consultation.update(updates);
     res.json(consultation);
   } catch (err) {
@@ -106,22 +86,11 @@ router.patch('/:id', auth, requireVerified, async (req, res) => {
   }
 });
 
-// GET /consultations/patient/:patientId/history — full history (for doctors)
-router.get('/patient/:patientId/history', auth, requireVerified, async (req, res) => {
+// POST /consultations/:id/upload — file/image sharing in consult
+router.post('/:id/upload', auth, upload.single('file'), async (req, res) => {
   try {
-    const consultations = await Consultation.findAll({
-      where: { patientId: req.params.patientId },
-      include: [
-        { model: User, as: 'doctor', attributes: ['id', 'name', 'specialization'] },
-        { model: Prescription },
-        { model: Message },
-      ],
-      order: [['createdAt', 'DESC']],
-    });
-    const patient = await User.findByPk(req.params.patientId, {
-      include: [{ model: Patient }],
-    });
-    res.json({ patient, consultations });
+    if (!req.file) return res.status(400).json({ error: 'No file' });
+    res.json({ fileUrl: `/uploads/${req.file.filename}`, fileName: req.file.originalname });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
