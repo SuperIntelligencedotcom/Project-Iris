@@ -1,5 +1,6 @@
 # Project Iris
 
+<img width="1304" height="740" alt="Screenshot 2026-11-28 at 21 21 02" src="https://github.com/user-attachments/assets/cc2d9ddd-3e96-4f1e-b465-10c10e2f36af" />
 **Care that starts with an answer.**
 
 Most health worries do not need an appointment. They need a straight answer
@@ -11,9 +12,12 @@ round.
 
 Built for weak signals, degrades gracefully, available in 6 languages.
 
+<img width="791" height="468" alt="Screenshot 2026-11-28 at 21 20 40" src="https://github.com/user-attachments/assets/78ae8130-3c13-411e-830f-1b2339c93ee4" />
+
 ---
 
 ## The three rules the product is built on
+<img width="1304" height="745" alt="Screenshot 2026-11-28 at 21 21 57" src="https://github.com/user-attachments/assets/16a26d16-d7be-4cf4-a39b-e70e4926276b" />
 
 **1. Access runs one way.** Clinicians see lists of patients. Patients never
 see lists of clinicians, cannot read another patient's record, and cannot book
