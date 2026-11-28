@@ -7,6 +7,7 @@ const {
 } = require('../models');
 const { auth, requireClinician, requirePatient } = require('../middleware/auth');
 const priority = require('../services/priority');
+const { audit, metric } = require('../services/audit');
 const { emit } = require('../utils/socket');
 
 /**
@@ -81,8 +82,29 @@ router.patch('/:id', auth, async (req, res) => {
       updates.escalationReason = escalationReason || 'Patient asked for a doctor';
     }
 
+    // Instrumentation is written here, never trusted from the client.
+    const hadAgentReply = (cr.conversation || []).some((m) => m.role === 'assistant');
+    const broughtReply = Array.isArray(conversation) && conversation.some((m) => m.role === 'assistant');
+    if (!cr.firstReplyAt && broughtReply && !hadAgentReply) updates.firstReplyAt = new Date();
+    if (!cr.outcomeAt && (resolve || escalate)) updates.outcomeAt = new Date();
+
     await cr.update(updates);
     const scored = await priority.rescore(cr);
+
+    if (broughtReply && !hadAgentReply) {
+      metric('first_reply', { patientId: cr.patientId, careRequestId: cr.id, language: req.user.language });
+    }
+    if (resolve || escalate) {
+      metric('outcome', {
+        patientId: cr.patientId,
+        careRequestId: cr.id,
+        language: req.user.language,
+        data: { outcome: resolve ? 'resolved_by_agent' : 'escalated', triageLevel: updates.triageLevel || cr.triageLevel },
+      });
+      audit(req.user, resolve ? 'care.resolved_by_agent' : 'care.escalated', {
+        careRequestId: cr.id, triageLevel: updates.triageLevel || cr.triageLevel,
+      }, { id: cr.id, type: 'CareRequest' });
+    }
 
     // A doctor's queue should not need a refresh to learn someone escalated.
     if (escalate) {
@@ -229,6 +251,131 @@ router.patch('/:id/close', auth, requireClinician, async (req, res) => {
     const cr = await CareRequest.findByPk(req.params.id);
     if (!cr) return res.status(404).json({ error: 'Not found' });
     await cr.update({ status: 'closed' });
+    res.json(cr);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ─── Failed advice and emergencies ────────────────────────────────────────────
+
+/**
+ * POST /care-requests/:id/reopen
+ * "This did not help" returns to the SAME case with its transcript intact.
+ * A second failure is an automatic escalation, not another loop of advice.
+ */
+router.post('/:id/reopen', auth, requirePatient, async (req, res) => {
+  try {
+    const cr = await CareRequest.findByPk(req.params.id);
+    if (!cr) return res.status(404).json({ error: 'Not found' });
+    if (cr.patientId !== req.user.id) return res.status(403).json({ error: 'Not your request' });
+    if (!['resolved_by_agent', 'closed'].includes(cr.status)) {
+      return res.status(409).json({ error: 'This case is still open' });
+    }
+
+    const reopenCount = (cr.reopenCount || 0) + 1;
+    const conversation = Array.isArray(cr.conversation) ? [...cr.conversation] : [];
+    conversation.push({ role: 'user', content: 'The advice did not help. I still need help.', at: new Date().toISOString() });
+
+    const updates = { reopenCount, conversation, outcomeAt: null };
+    if (reopenCount >= 2) {
+      updates.status = 'awaiting_doctor';
+      updates.escalationReason = 'The patient said the advice did not help twice';
+      updates.resolvedByAgent = false;
+    } else {
+      updates.status = 'agent_active';
+    }
+
+    await cr.update(updates);
+    await priority.rescore(cr);
+    await audit(req.user, 'care.reopened', { careRequestId: cr.id, reopenCount }, { id: cr.id, type: 'CareRequest' });
+    await metric('reopen', { patientId: cr.patientId, careRequestId: cr.id, language: req.user.language, data: { reopenCount, escalated: reopenCount >= 2 } });
+
+    if (reopenCount >= 2) {
+      emit('care:escalated', { careRequestId: cr.id, patientId: cr.patientId, reason: updates.escalationReason, source: 'reopen' });
+    }
+    res.json(cr);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * POST /care-requests/:id/emergency
+ * Patient-facing escape hatch. The advice is immediate and local; the same
+ * action raises an unmissable, ack-required alert for clinicians.
+ */
+router.post('/:id/emergency', auth, requirePatient, async (req, res) => {
+  try {
+    const cr = await CareRequest.findByPk(req.params.id);
+    if (!cr) return res.status(404).json({ error: 'Not found' });
+    if (cr.patientId !== req.user.id) return res.status(403).json({ error: 'Not your request' });
+
+    const profile = await PatientProfile.findOne({ where: { userId: req.user.id } });
+    const emergencyNumber = String(req.body.emergencyNumber || profile?.emergencyNumber || '112').slice(0, 20);
+    await cr.update({
+      triageLevel: 'emergency',
+      status: 'awaiting_doctor',
+      escalationReason: 'Patient or Iris reported an emergency — acknowledgement required',
+      resolvedByAgent: false,
+      outcomeAt: cr.outcomeAt || new Date(),
+      emergencyNumber,
+      nearestHospital: profile?.nearestHospital || null,
+    });
+    await priority.rescore(cr);
+
+    await audit(req.user, 'care.emergency_raised', { careRequestId: cr.id, emergencyNumber }, { id: cr.id, type: 'CareRequest' });
+    await metric('emergency', { patientId: cr.patientId, careRequestId: cr.id, language: req.user.language });
+    emit('care:emergency', {
+      careRequestId: cr.id,
+      patientId: cr.patientId,
+      patientName: req.user.name,
+      emergencyNumber,
+      nearestHospital: profile?.nearestHospital || null,
+    });
+    res.json({ careRequest: cr, emergencyNumber, nearestHospital: profile?.nearestHospital || null });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/** Clinicians see emergencies that nobody has acknowledged yet. */
+router.get('/emergencies/pending', auth, requireClinician, async (_req, res) => {
+  try {
+    const rows = await CareRequest.findAll({
+      where: { triageLevel: 'emergency', emergencyAckAt: null, status: { [Op.notIn]: ['closed'] } },
+      include: [{ model: User, as: 'patient', attributes: PATIENT_FIELDS }],
+      order: [['createdAt', 'DESC']],
+      limit: 50,
+    });
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/** PATCH /care-requests/:id/emergency/ack — a named clinician takes the alert. */
+router.patch('/:id/emergency/ack', auth, requireClinician, async (req, res) => {
+  try {
+    const cr = await CareRequest.findByPk(req.params.id);
+    if (!cr) return res.status(404).json({ error: 'Not found' });
+    if (cr.emergencyAckAt) return res.status(409).json({ error: 'Already acknowledged' });
+    await cr.update({ emergencyAckAt: new Date(), emergencyAckBy: req.user.id });
+    await audit(req.user, 'care.emergency_acknowledged', { careRequestId: cr.id }, { id: cr.id, type: 'CareRequest' });
+    emit('care:emergency-acknowledged', { careRequestId: cr.id, by: req.user.name });
+    res.json(cr);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/** GET /care-requests/:id — the patient's own request (used to watch an alert).
+ *  Defined last so it can never shadow a named route such as /queue. */
+router.get('/:id', auth, requirePatient, async (req, res) => {
+  try {
+    const cr = await CareRequest.findByPk(req.params.id);
+    if (!cr) return res.status(404).json({ error: 'Not found' });
+    if (cr.patientId !== req.user.id) return res.status(403).json({ error: 'Not your request' });
     res.json(cr);
   } catch (err) {
     res.status(500).json({ error: err.message });

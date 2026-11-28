@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Video, Phone, MessageSquare, Check, X, CalendarClock, Info } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { c, grad, iris, radius, shadow, tone } from '../theme';
@@ -25,14 +26,17 @@ const when = (iso) => {
  *
  * A patient cannot request a call — the two buttons here are the whole of
  * their control over it. Declining does not open a calendar: the system comes
- * straight back with another time, and this component shows it.
+ * straight back with another time. After four declines, a tracked callback
+ * task is created and the patient is told exactly when to expect the call.
  */
 export default function CallOffers({ offers, onChange, compact }) {
   const { API } = useAuth();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
   const [error, setError] = useState('');
+  const [reasons, setReasons] = useState({});
 
   const pending = (offers || []).filter((o) => o.status === 'pending');
   const accepted = (offers || []).filter(
@@ -42,30 +46,33 @@ export default function CallOffers({ offers, onChange, compact }) {
     setBusy(offer.id); setError('');
     try {
       await axios.patch(`${API}/calls/${offer.id}/accept`);
-      setNotice({ kind: 'accepted', text: `Confirmed for ${when(offer.proposedAt)}. It will appear in your visits.` });
+      setNotice({ kind: 'accepted', text: `${t('flow.call.confirmed')} — ${when(offer.proposedAt)}.` });
       onChange?.();
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not confirm that. Please try again.');
+      setError(err.response?.data?.error || t('flow.care.error'));
     } finally { setBusy(null); }
   };
 
   const decline = async (offer) => {
     setBusy(offer.id); setError('');
     try {
-      const { data } = await axios.patch(`${API}/calls/${offer.id}/decline`, {});
+      const { data } = await axios.patch(`${API}/calls/${offer.id}/decline`, {
+        reason: (reasons[offer.id] || '').trim() || null,
+      });
       setNotice({
         kind: data.replacement ? 'rescheduled' : 'handed-back',
         text: data.message,
         newTime: data.replacement ? when(data.replacement.proposedAt) : null,
+        due: data.handoff?.dueAt ? when(data.handoff.dueAt) : null,
       });
       onChange?.();
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not do that. Please try again.');
+      setError(err.response?.data?.error || t('flow.care.error'));
     } finally { setBusy(null); }
   };
 
   if (!pending.length && !accepted.length && !notice) {
-    return compact ? null : <p style={s.none}>No call invitations right now.</p>;
+    return compact ? null : <p style={s.none}>{t('flow.call.none')}</p>;
   }
 
   return (
@@ -77,7 +84,9 @@ export default function CallOffers({ offers, onChange, compact }) {
           <Info size={16} style={{ flexShrink: 0, marginTop: 1 }} />
           <div>
             <div style={s.noticeText}>{notice.text}</div>
-            {notice.newTime && <div style={s.noticeTime}>{notice.newTime}</div>}
+            {(notice.newTime || notice.due) && (
+              <div style={s.noticeTime}>{notice.newTime || notice.due}</div>
+            )}
           </div>
         </div>
       )}
@@ -88,9 +97,9 @@ export default function CallOffers({ offers, onChange, compact }) {
           <div key={offer.id} style={s.card} className="fade-up">
             <div style={s.top}>
               <span style={s.badge}>
-                {offer.autoProposed ? 'New time for you' : 'A doctor has offered you a call'}
+                {offer.autoProposed ? t('flow.call.newTime') : t('flow.call.offered')}
               </span>
-              {offer.attempt > 1 && <span style={s.attempt}>Offer {offer.attempt}</span>}
+              {offer.attempt > 1 && <span style={s.attempt}>{t('flow.call.offer')} {offer.attempt}</span>}
             </div>
 
             <div style={s.who}>
@@ -108,6 +117,14 @@ export default function CallOffers({ offers, onChange, compact }) {
 
             {offer.note && <p style={s.note}>“{offer.note}”</p>}
 
+            <input
+              style={s.reason}
+              value={reasons[offer.id] || ''}
+              onChange={(e) => setReasons((r) => ({ ...r, [offer.id]: e.target.value }))}
+              placeholder={t('flow.call.declinedReason')}
+              aria-label={t('flow.call.declinedReason')}
+            />
+
             <div style={s.actions}>
               <button
                 className="press"
@@ -115,7 +132,7 @@ export default function CallOffers({ offers, onChange, compact }) {
                 onClick={() => accept(offer)}
                 disabled={busy === offer.id}
               >
-                <Check size={17} strokeWidth={2.6} /> That works
+                <Check size={17} strokeWidth={2.6} /> {t('flow.call.works')}
               </button>
               <button
                 className="press"
@@ -123,12 +140,10 @@ export default function CallOffers({ offers, onChange, compact }) {
                 onClick={() => decline(offer)}
                 disabled={busy === offer.id}
               >
-                <X size={17} strokeWidth={2.4} /> Not then
+                <X size={17} strokeWidth={2.4} /> {t('flow.call.notThen')}
               </button>
             </div>
-            <p style={s.reassure}>
-              Decline and we will send you another time straight away — you do not have to find one.
-            </p>
+            <p style={s.reassure}>{t('flow.call.reassure')}</p>
           </div>
         );
       })}
@@ -138,7 +153,7 @@ export default function CallOffers({ offers, onChange, compact }) {
         const soon = new Date(offer.proposedAt) - Date.now() < 15 * 60000;
         return (
           <div key={offer.id} style={{ ...s.card, ...s.cardConfirmed }}>
-            <div style={s.top}><span style={{ ...s.badge, ...s.badgeDone }}>Confirmed</span></div>
+            <div style={s.top}><span style={{ ...s.badge, ...s.badgeDone }}>{t('flow.call.confirmed')}</span></div>
             <div style={s.who}>
               <span style={{ ...s.avatar, background: tone.steady.fill }}>
                 {offer.doctor?.name?.replace(/^Dr\.?\s*/i, '')?.[0]?.toUpperCase() || 'D'}
@@ -154,7 +169,7 @@ export default function CallOffers({ offers, onChange, compact }) {
               disabled={!soon}
               onClick={() => navigate(`/consult/${offer.roomId}`)}
             >
-              <Icon size={17} strokeWidth={2} /> {soon ? 'Join the call' : 'Opens 15 minutes before'}
+              <Icon size={17} strokeWidth={2} /> {soon ? t('flow.call.join') : t('flow.call.opens')}
             </button>
           </div>
         );
@@ -190,6 +205,7 @@ const s = {
   timeMode: { display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, color: c.muted, fontWeight: 650 },
   note: { fontSize: 13.5, color: c.body, fontStyle: 'italic', margin: '0 0 13px', lineHeight: 1.55 },
 
+  reason: { width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: radius.sm, border: `1.5px solid ${c.line}`, fontSize: 13, fontFamily: 'inherit', color: c.body, outline: 'none', marginBottom: 10 },
   actions: { display: 'flex', gap: 9 },
   accept: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, background: grad.accentDown, color: '#fff', border: 'none', borderRadius: radius.sm, padding: '13px 16px', fontSize: 14.5, fontWeight: 750, cursor: 'pointer' },
   decline: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, background: '#fff', color: c.inkSoft, border: `1.5px solid ${c.line}`, borderRadius: radius.sm, padding: '13px 16px', fontSize: 14.5, fontWeight: 700, cursor: 'pointer' },

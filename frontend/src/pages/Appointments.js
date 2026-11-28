@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Calendar, Video, Phone, MessageSquare, X, RotateCcw } from 'lucide-react';
+import { Calendar, Video, Phone, MessageSquare, X, Plus } from 'lucide-react';
 import Layout from '../components/Layout';
 import Card, { SectionHeader, Badge, PrimaryButton } from '../components/Card';
 import { useAuth } from '../context/AuthContext';
+import { useFeedback } from '../components/Feedback';
 
 const statusColor = { confirmed: 'blue', active: 'green', completed: 'gray', cancelled: 'red', pending: 'yellow', no_show: 'gray' };
 const typeIcon = { video: Video, voice: Phone, text: MessageSquare };
 
 export default function Appointments() {
   const { user, API } = useAuth();
+  const { confirm, notify } = useFeedback();
   const navigate = useNavigate();
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -25,11 +27,18 @@ export default function Appointments() {
   }, [API, isDoctor]);
 
   const cancel = async (id) => {
-    if (!window.confirm('Cancel this appointment?')) return;
+    const ok = await confirm({
+      title: 'Cancel this appointment?',
+      message: 'The clinician who offered this visit will be told it is no longer needed.',
+      confirmLabel: 'Cancel appointment',
+      cancelLabel: 'Keep it',
+    });
+    if (!ok) return;
     setCancelling(id);
     try {
       await axios.patch(`${API}/appointments/${id}`, { status: 'cancelled', cancellationNote: 'Cancelled by user' });
       setAppointments((prev) => prev.map((a) => a.id === id ? { ...a, status: 'cancelled' } : a));
+      notify({ tone: 'success', title: 'Appointment cancelled', message: 'You can ask Iris for help again any time.' });
     } finally {
       setCancelling(null);
     }
@@ -58,7 +67,11 @@ export default function Appointments() {
       <Card>
         {!isDoctor && filter === 'upcoming' && (
           <div style={{ marginBottom: 16 }}>
-            <PrimaryButton onClick={() => navigate('/book')}>+ Book new appointment</PrimaryButton>
+            <PrimaryButton onClick={() => navigate('/book')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                <Plus size={17} strokeWidth={2.2} /> Book new appointment
+              </span>
+            </PrimaryButton>
           </div>
         )}
         <SectionHeader title={`${filtered.length} appointment${filtered.length !== 1 ? 's' : ''}`} icon={Calendar} />

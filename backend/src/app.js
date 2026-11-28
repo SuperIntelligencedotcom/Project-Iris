@@ -28,6 +28,9 @@ function buildApp() {
   app.use('/api/ai',            require('./routes/ai'));
   app.use('/api/care-requests', require('./routes/care'));
   app.use('/api/calls',         require('./routes/calls'));
+  // Product instrumentation and its admin view. Mounted at /api because the
+  // router owns its full sub-paths (/admin/impact, /admin/audit).
+  app.use('/api',               require('./routes/metrics'));
 
   app.get('/api/health', (req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 

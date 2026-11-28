@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useFeedback } from './Feedback';
 import { PrimaryButton, Textarea, Input } from './Card';
 
 export default function ClinicalAssessment({ consultationId, inline }) {
   const { API } = useAuth();
+  const { notify } = useFeedback();
   const [findings, setFindings] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
   const [treatment, setTreatment] = useState('');
@@ -28,7 +30,7 @@ export default function ClinicalAssessment({ consultationId, inline }) {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
-      alert(err.response?.data?.error || 'Save failed');
+      notify({ tone: 'error', title: 'Could not save assessment', message: err.response?.data?.error || 'Please try again in a moment.' });
     } finally {
       setSaving(false);
     }

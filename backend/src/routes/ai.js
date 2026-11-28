@@ -55,7 +55,11 @@ WHEN TO ESCALATE instead of resolving — reply with a line starting exactly "ES
 
 EMERGENCY — if you hear severe difficulty breathing, chest pain with sweating or arm or jaw pain, stroke signs (face drooping, arm weakness, speech trouble), heavy uncontrolled bleeding, loss of consciousness, a seizure, a stiff neck with fever and light hurting the eyes, or a rash that does not fade when pressed: reply immediately with a line starting exactly "EMERGENCY:" and plain instructions. Do not ask more questions first.
 
-STYLE: warm, plain, unhurried. Short paragraphs. Many patients have low literacy or are reading a translation. Never diagnose by name as a certainty — say what it looks like and what to do. Never prescribe prescription-only medicines.`;
+STYLE: warm, plain, unhurried. Short paragraphs. Many patients have low literacy or are reading a translation. Never diagnose by name as a certainty — say what it looks like and what to do. Never prescribe prescription-only medicines.
+
+LANGUAGE: Write every word the patient reads in {{PATIENT_LANGUAGE}}. Keep the markers RESOLVED:, ESCALATE: and EMERGENCY: in English so the platform can route the case, but translate everything around them. Use short sentences and no idioms.`;
+
+const systemPrompt = (language) => SYSTEM_PROMPT.replace('{{PATIENT_LANGUAGE}}', LANGUAGES[langKey(language)] || 'English');
 
 // ─── Offline agent ────────────────────────────────────────────────────────────
 // Everything below runs when no model key is set. It is a real self-care
@@ -516,11 +520,37 @@ const PLAYBOOK = {
   },
 };
 
-const EMERGENCY_REPLY =
-  'From what you have described, this needs attention right now — not an appointment. ' +
-  'Please call your emergency number (999, 112, or your local number) or get to the nearest ' +
-  'emergency department straight away. If someone is with you, ask them to go with you. ' +
-  'I am flagging this to a doctor on the platform at the same time.';
+const LANGUAGES = {
+  en: 'English', sw: 'Kiswahili', fr: 'Français', ha: 'Hausa',
+  yo: 'Yorùbá', am: 'Amharic', zu: 'isiZulu',
+};
+
+/**
+ * The first thing a patient in crisis reads must be in their own language.
+ * Short, plain sentences; local emergency numbers are supplied by the client.
+ */
+const EMERGENCY_REPLY = {
+  en: 'This needs help now, not an appointment. Call your emergency number (999, 112, or your local number) or go to the nearest emergency department. Take someone with you if you can. I am alerting a doctor on Iris at the same time.',
+  sw: 'Hii inahitaji msaada sasa, si miadi. Piga namba ya dharura (999, 112, au namba ya eneo lako), au nenda kwa daktari wa dharura aliye karibu. Ukienda na mtu, ni vizuri. Nimemuarifu daktari kwenye Iris kwa wakati huu.',
+  fr: "Cela demande de l'aide maintenant, pas un rendez-vous. Appelez le numéro d'urgence (999, 112 ou le numéro local) ou rendez-vous au service d'urgence le plus proche. Si quelqu'un est avec vous, demandez-lui de vous accompagner. J'alerte en même temps un médecin sur Iris.",
+  ha: 'Wannan yana buƙatar taimako yanzu, ba alƙawari ba. Kira lambar gaggawa (999, 112, ko lambar yankinku), ko je zuwa sashen gaggawa mafi kusa. Idan akwai wani tare da kai, ka nemi ya rakaka. Ina sanar da likita a Iris a lokaci guda.',
+  yo: 'Eyi nilo iranlọwọ lẹsẹkẹsẹ, kii ṣe ipade. Pe nọmba pajawiri (999, 112, tabi nọmba agbegbe rẹ), tabi lọ si ẹka pajawiri ti o sunmọ. Ti ẹnikan ba wa pẹlu rẹ, beere ki wọn ba ọ lọ. Mo n sọ fun dokita kan lori Iris ni akoko kanna.',
+  am: 'ይህ አሁን እርዳታ ይፈልጋል፣ ቀጠሮ አይደለም። የድንገተኛ ጥሪ ቁጥርዎን (999፣ 112፣ ወይም የአካባቢዎ ቁጥር) ይደውሉ፣ ወይም ወደ ቅርቡ የድንገተኛ ክፍል ይሂዱ። አንድ ሰው አብሮዎ ከሆነ እንዲሄድበት ይጠይቁ። በተመሳሳይ ጊዜ ለኢሪስ ዶክተር ማሳወቅ እያደረግሁ ነው።',
+  zu: 'Lokhu kudinga usizo manje, hhayi i-appointment. Shayela inombolo yezimo eziphuthumayo (999, 112, noma inombolo yendawo yakho), noma uye emnyangweni wezimo eziphuthumayo oseduze. Uma kukhona umuntu nawe, mcele ahambe nawe. Ngazisa udokotela ku-Iris ngalesi sikhathi.',
+};
+
+/** Small envelope sentences around the offline playbooks. */
+const OFFLINE_TEXT = {
+  en: { hello: "Hello, I'm Iris. Tell me what's going on in your own words — take as long as you need. I'll help you sort it out, and I'll only bring a doctor in if this actually needs one.", advice: 'Here is what I would do, and you should not need a doctor for this.', comeBack: 'Come back to me, or see a doctor, if any of these happen:' },
+  sw: { hello: 'Habari, mimi ni Iris. Niambie kinachokutokea kwa maneno yako mwenyewe — chukua muda wako. Nitakusaidia, na nitamleta daktari tu ikiwa inahitajika.', advice: 'Hivi ndivyo ningefanya, na huenda usihitaji daktari kwa hili.', comeBack: 'Nirudie, au umwone daktari, ikiwa kitu hiki kitatokea:' },
+  fr: { hello: "Bonjour, je suis Iris. Dites-moi ce qui se passe avec vos propres mots — prenez votre temps. Je vais vous aider, et je n'appellerai un médecin que si c'est vraiment nécessaire.", advice: 'Voici ce que je ferais ; vous ne devriez pas avoir besoin de médecin pour cela.', comeBack: 'Revenez vers moi, ou consultez un médecin, si l\'une de ces situations survient :' },
+  ha: { hello: 'Sannu, ni Iris ne. Ka gaya mini abin da ke faruwa da kalmominka — ka ɗauki lokaci. Zan taimaka maka, kuma zan kawo likita ne kawai idan ya zama dole.', advice: 'Ga abin da zan yi, kuma mai yiwuwa ba za ka buƙaci likita ba.', comeBack: 'Ka dawo gareni, ko ka ga likita, idan ɗaya daga cikin waɗannan ya faru:' },
+  yo: { hello: 'Bawo ni, mo jẹ Iris. Sọ ohun ti n ṣẹlẹ pẹlu awọn ọrọ tirẹ — mu akoko rẹ. Emi yoo ran ọ lọwọ, emi yoo si pe dokita nikan ti o ba ṣe pataki.', advice: 'Eyi ni ohun ti emi yoo ṣe, o si ṣeese o ko nilo dokita fun eyi.', comeBack: 'Padà ba mi, tabi bẹ dokita, ti ọkan ninu wọnyi ba ṣẹlẹ:' },
+  am: { hello: 'ሰላም፣ እኔ ኢሪስ ነኝ። የሚፈጸመውን በራስህ ቃላት ንገረኝ — ጊዜህን ውሰድ። እኔ እረዳሃለሁ፣ ዶክተርም የሚያስፈልግ ከሆነ ብቻ ነው የምጠራው።', advice: 'ይህ የምናደርገው ይህ ነው፤ ለዚህ ዶክተር ማየት ላያስፈልግህ ይችላል።', comeBack: 'ወደ እኔ ተመለስ፣ ወይም ዶክተር እሺ፣ ከእነዚህ ውስጥ አንዱ ከተከሰተ:' },
+  zu: { hello: 'Sawubona, ngingu-Iris. Ngitshele okwenzekayo ngamazwi akho — thatha isikhathi sakho. Ngizokusiza, futhi ngizobiza udokotela kuphela uma kudingeka ngempela.', advice: 'Nali ikhambi engiliphakamisayo, futhi kungenzeka ungadingi udokotela ngalokhu.', comeBack: 'Buya kimi, noma ubone udokotela, uma okunye kwalokhu kwenzeka:' },
+};
+
+const langKey = (lang) => Object.prototype.hasOwnProperty.call(EMERGENCY_REPLY, lang) ? lang : 'en';
 
 /**
  * Did the patient say something that should stop self-care immediately?
@@ -533,16 +563,17 @@ function emergencyIn(text) {
   return redflags.isEmergency(text);
 }
 
-function formatResolution(entry, category) {
+function formatResolution(entry, category, language = 'en') {
   const r = entry.resolve;
+  const t = OFFLINE_TEXT[langKey(language)];
   const lines = [
-    'Here is what I would do, and you should not need a doctor for this.',
+    t.advice,
     '',
     ...r.advice.map((a) => `• ${a}`),
     '',
     r.expect,
     '',
-    'Come back to me, or see a doctor, if any of these happen:',
+    t.comeBack,
     ...r.comeBack.map((c) => `• ${c}`),
     '',
     `RESOLVED: Self-care advice given for ${category.replace(/_/g, ' ')}. Safety-netting explained. Patient to return if symptoms persist beyond the stated window or any listed warning sign appears.`,
@@ -554,7 +585,8 @@ function formatResolution(entry, category) {
  * Runs the offline agent. Looks at the whole conversation each turn, which is
  * what stops it re-asking something already answered.
  */
-function offlineAgent(messages) {
+function offlineAgent(messages, language = 'en') {
+  const lang = langKey(language);
   const history = (messages || []).filter((m) => m.role !== 'system');
   const patientTurns = history.filter((m) => m.role === 'user');
   const agentTurns = history.filter((m) => m.role === 'assistant');
@@ -565,7 +597,7 @@ function offlineAgent(messages) {
   const flags = redflags.emergencyFlags(`${allPatientText} ${lastPatient}`);
   if (flags.length) {
     return {
-      reply: `EMERGENCY: ${EMERGENCY_REPLY}`,
+      reply: `EMERGENCY: ${EMERGENCY_REPLY[lang]}`,
       phase: 'emergency',
       escalate: true,
       escalationReason: flags.map((f) => f.label).join('; '),
@@ -576,10 +608,7 @@ function offlineAgent(messages) {
   // 2. Opening
   if (!agentTurns.length) {
     return {
-      reply:
-        "Hello, I'm Iris. Tell me what's going on in your own words — take as long as you need, " +
-        "and don't worry about getting it tidy. I'll help you sort it out, and I'll only bring " +
-        'a doctor in if this actually needs one.',
+      reply: OFFLINE_TEXT[lang].hello,
       phase: 'listening',
       escalate: false,
       triageLevel: 'routine',
@@ -637,7 +666,7 @@ function offlineAgent(messages) {
 
   // 6. Resolve it
   return {
-    reply: formatResolution(entry, category),
+    reply: formatResolution(entry, category, lang),
     phase: 'resolved',
     escalate: false,
     resolved: true,
@@ -675,11 +704,12 @@ router.post('/agent', auth, async (req, res) => {
   try {
     const { messages } = req.body;
     if (!Array.isArray(messages)) return res.status(400).json({ error: 'messages array required' });
+    const language = langKey(req.body.language || req.user.language || 'en');
 
     const client = getClient();
     if (!client) {
-      const out = offlineAgent(messages);
-      return res.json({ ...out, source: 'offline', done: out.resolved || out.escalate });
+      const out = offlineAgent(messages, language);
+      return res.json({ ...out, source: 'offline', language, done: out.resolved || out.escalate });
     }
 
     // Tell the model what is circulating, so advice reflects now, not training time.
@@ -689,7 +719,7 @@ router.post('/agent', auth, async (req, res) => {
     const completion = await client.chat.completions.create({
       model: 'gpt-4o-mini',
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt(language) },
         { role: 'system', content: `Currently circulating, relevant to your advice and your threshold for escalating:\n${signals}` },
         ...messages,
       ],
@@ -699,10 +729,10 @@ router.post('/agent', auth, async (req, res) => {
 
     const reply = completion.choices[0].message.content;
     const meaning = interpret(reply);
-    res.json({ reply, ...meaning, source: 'model', done: meaning.resolved || meaning.escalate });
+    res.json({ reply, ...meaning, source: 'model', language, done: meaning.resolved || meaning.escalate });
   } catch (err) {
     console.error('Iris agent error:', err.message);
-    const out = offlineAgent(req.body.messages || []);
+    const out = offlineAgent(req.body.messages || [], langKey(req.body.language || req.user.language || 'en'));
     res.json({ ...out, source: 'offline-fallback', done: out.resolved || out.escalate });
   }
 });
@@ -712,14 +742,15 @@ router.post('/triage', auth, async (req, res) => {
   try {
     const { messages } = req.body;
     if (!Array.isArray(messages)) return res.status(400).json({ error: 'messages array required' });
+    const language = langKey(req.body.language || req.user.language || 'en');
     const client = getClient();
     if (!client) {
-      const out = offlineAgent(messages);
+      const out = offlineAgent(messages, language);
       return res.json({ reply: out.reply, done: out.resolved || out.escalate });
     }
     const completion = await client.chat.completions.create({
       model: 'gpt-4o-mini',
-      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
+      messages: [{ role: 'system', content: systemPrompt(language) }, ...messages],
       max_tokens: 600,
       temperature: 0.4,
     });
@@ -727,7 +758,7 @@ router.post('/triage', auth, async (req, res) => {
     const meaning = interpret(reply);
     res.json({ reply, done: meaning.resolved || meaning.escalate });
   } catch (err) {
-    const out = offlineAgent(req.body.messages || []);
+    const out = offlineAgent(req.body.messages || [], langKey(req.body.language || req.user.language || 'en'));
     res.json({ reply: out.reply, done: out.resolved || out.escalate });
   }
 });
@@ -769,6 +800,8 @@ router.post('/summarize', auth, async (req, res) => {
             'escalationReason (why a doctor is needed, or empty), ' +
             'triageLevel ("routine"|"urgent"|"emergency"), ' +
             'summary (2-3 sentences written for the doctor who is about to take this call). ' +
+            'The conversation may be in any language — write the entire handover in English, ' +
+            'preserving the patient\'s own words in quotation marks where useful. ' +
             'No numeric severity score.',
         },
         ...(messages || []),

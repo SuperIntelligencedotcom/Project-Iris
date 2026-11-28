@@ -1,23 +1,19 @@
-import { Globe } from 'lucide-react';
+import { Globe, ArrowLeft, Check } from 'lucide-react';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { applyLanguage, configuredLanguages, currentLanguage } from '../services/language';
 
-const LANGUAGES = [
-  { code: 'en', label: 'English',   flag: '🇬🇧' },
-  { code: 'sw', label: 'Kiswahili', flag: '🇰🇪' },
-  { code: 'fr', label: 'Français',  flag: '🇫🇷' },
-  { code: 'ha', label: 'Hausa',     flag: '🇳🇬' },
-  { code: 'yo', label: 'Yorùbá',    flag: '🇳🇬' },
-  { code: 'am', label: 'አማርኛ',     flag: '🇪🇹' },
-];
-
-export default function LanguageSelect({ onSelect, onBack }) {
-  const { i18n } = useTranslation();
+export default function LanguageSelect({ onSelect, onBack, languageContext }) {
+  // Subscribing here means the checkmark and heading repaint as soon as the
+  // language changes, instead of waiting for the picker to close.
+  const { t } = useTranslation();
   const [hovered, setHovered] = useState(null);
+  // Whatever is configured in i18next is selectable here. Hausa, for example,
+  // already had translations but was missing from the old hard-coded list.
+  const languages = configuredLanguages();
 
-  const choose = (code) => {
-    i18n.changeLanguage(code);
-    localStorage.setItem('tele_lang', code);
+  const choose = async (code) => {
+    await applyLanguage(code, languageContext);
     if (onSelect) onSelect(code);
   };
 
@@ -26,23 +22,23 @@ export default function LanguageSelect({ onSelect, onBack }) {
       {/* Back button — always shown, top-left */}
       {onBack && (
         <button style={styles.backBtn} onClick={onBack}>
-          ← Back
+          <ArrowLeft size={15} strokeWidth={2.2} /> {t('ui.back')}
         </button>
       )}
 
       <div style={styles.card}>
         <div style={styles.icon}><Globe size={30} color="#fff" strokeWidth={2} /></div>
-        <h2 style={styles.title}>Choose your language</h2>
+        <h2 style={styles.title}>{t('chooseLanguage')}</h2>
         <p style={styles.sub}>Choisissez · Chagua · اختر · Выберите</p>
 
         <div style={styles.grid}>
-          {LANGUAGES.map((lang) => (
+          {languages.map((lang) => (
             <button
               key={lang.code}
               style={{
                 ...styles.langBtn,
                 ...(hovered === lang.code ? styles.langBtnHover : {}),
-                ...(i18n.language === lang.code ? styles.langBtnActive : {}),
+                ...(currentLanguage() === lang.code ? styles.langBtnActive : {}),
               }}
               onMouseEnter={() => setHovered(lang.code)}
               onMouseLeave={() => setHovered(null)}
@@ -50,7 +46,7 @@ export default function LanguageSelect({ onSelect, onBack }) {
             >
               <span style={styles.flag}>{lang.flag}</span>
               <span style={styles.langLabel}>{lang.label}</span>
-              {i18n.language === lang.code && <span style={styles.checkmark}>✓</span>}
+              {currentLanguage() === lang.code && <Check size={15} strokeWidth={2.6} style={styles.checkmark} />}
             </button>
           ))}
         </div>

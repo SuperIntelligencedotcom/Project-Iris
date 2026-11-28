@@ -2,10 +2,10 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { io } from 'socket.io-client';
-import { Send, PhoneOff, Mic, MicOff, Video, VideoOff, Paperclip, FileText, ExternalLink, ChevronDown, ChevronUp, X } from 'lucide-react';
+import { Send, PhoneOff, Mic, MicOff, Video, VideoOff, Paperclip, FileText, X, Signal, SignalLow, SignalZero } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useConnectionQuality } from '../hooks/useConnectionQuality';
-import { saveMessageOffline, getPendingMessages, markMessageSynced } from '../services/offline';
+import { saveMessageOffline, markMessageSynced } from '../services/offline';
 import PrescriptionForm from '../components/PrescriptionForm';
 import ReferralForm from '../components/ReferralForm';
 import ClinicalAssessment from '../components/ClinicalAssessment';
@@ -19,7 +19,6 @@ export default function ConsultRoom() {
   const quality = useConnectionQuality();
 
   const [consultation, setConsultation] = useState(null);
-  const [appointment, setAppointment] = useState(null);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [mode, setMode] = useState('video');
@@ -38,15 +37,22 @@ export default function ConsultRoom() {
   const messagesEndRef = useRef(null);
   const typingRef = useRef(null);
   const fileInputRef = useRef(null);
+  // Socket handlers stay mounted for the whole call. These refs let them use
+  // the latest callbacks without reconnecting every time the mode changes.
+  const startCallRef = useRef(null);
+  const setupPeerRef = useRef(null);
 
   const isDoctor = ['doctor','nurse','health_worker'].includes(user?.role);
 
   // ─── Load consultation ────────────────────────────────────────────────────
-  useEffect(() => {
-    loadOrCreate();
-  }, [id]);
+  const loadPatientHistory = useCallback(async (patientId) => {
+    try {
+      const { data } = await axios.get(`${API}/patients/${patientId}/full-history`);
+      setPatientHistory(data);
+    } catch {}
+  }, [API]);
 
-  const loadOrCreate = async () => {
+  const loadOrCreate = useCallback(async () => {
     try {
       // id may be a roomId (UUID from appointment) or a consultation id
       let res;
@@ -57,7 +63,6 @@ export default function ConsultRoom() {
         const apptRes = await axios.get(`${API}/appointments`);
         const appt = apptRes.data.find((a) => a.roomId === id || a.id === id);
         if (!appt) return navigate('/appointments');
-        setAppointment(appt);
         res = await axios.post(`${API}/consultations`, {
           appointmentId: appt.id,
           patientId: appt.patientId,
@@ -73,14 +78,9 @@ export default function ConsultRoom() {
       console.error(err);
       navigate('/appointments');
     }
-  };
+  }, [API, id, navigate, isDoctor, loadPatientHistory]);
 
-  const loadPatientHistory = async (patientId) => {
-    try {
-      const { data } = await axios.get(`${API}/patients/${patientId}/full-history`);
-      setPatientHistory(data);
-    } catch {}
-  };
+  useEffect(() => { loadOrCreate(); }, [loadOrCreate]);
 
   // ─── Connection quality → mode ────────────────────────────────────────────
   useEffect(() => {
@@ -97,9 +97,9 @@ export default function ConsultRoom() {
 
     socket.emit('join-room', { roomId: consultation.roomId || id });
 
-    socket.on('peer-joined', () => { setStatus('connected'); if (mode !== 'text') startCall(); });
+    socket.on('peer-joined', () => { setStatus('connected'); startCallRef.current?.(); });
     socket.on('webrtc-offer', async ({ offer }) => {
-      await setupPeer(false);
+      await setupPeerRef.current?.();
       await peerRef.current.setRemoteDescription(offer);
       const answer = await peerRef.current.createAnswer();
       await peerRef.current.setLocalDescription(answer);
@@ -113,18 +113,18 @@ export default function ConsultRoom() {
     socket.on('peer-quality-changed', ({ quality: q }) => { if (q !== 'good') setMode((m) => m === 'video' ? 'voice' : m); });
 
     return () => { socket.disconnect(); localStreamRef.current?.getTracks().forEach((t) => t.stop()); peerRef.current?.close(); };
-  }, [consultation, token]);
+  }, [consultation, token, id]);
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' }); }, [messages]);
 
-  const setupPeer = async () => {
+  const setupPeer = useCallback(async () => {
     const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
     peerRef.current = pc;
     if (localStreamRef.current) localStreamRef.current.getTracks().forEach((t) => pc.addTrack(t, localStreamRef.current));
     pc.ontrack = (e) => { if (remoteVideoRef.current) remoteVideoRef.current.srcObject = e.streams[0]; };
     pc.onicecandidate = (e) => { if (e.candidate) socketRef.current?.emit('webrtc-ice', { roomId: consultation.roomId || id, candidate: e.candidate }); };
     return pc;
-  };
+  }, [consultation, id]);
 
   const startCall = useCallback(async () => {
     if (mode === 'text') return;
@@ -137,7 +137,12 @@ export default function ConsultRoom() {
       await pc.setLocalDescription(offer);
       socketRef.current?.emit('webrtc-offer', { roomId: consultation.roomId || id, offer });
     } catch { setMode('text'); }
-  }, [mode, camOn, micOn]);
+  }, [mode, camOn, micOn, consultation, id, setupPeer]);
+
+  useEffect(() => {
+    startCallRef.current = startCall;
+    setupPeerRef.current = setupPeer;
+  }, [startCall, setupPeer]);
 
   const toggleMic = () => {
     localStreamRef.current?.getAudioTracks().forEach((t) => { t.enabled = !t.enabled; });
@@ -186,7 +191,7 @@ export default function ConsultRoom() {
   }
 
   const other = isDoctor ? consultation.patient : consultation.doctor;
-  const qualityIcon = quality === 'good' ? '●' : quality === 'poor' ? '◑' : '○';
+  const QualityIcon = quality === 'good' ? Signal : quality === 'poor' ? SignalLow : SignalZero;
   const qualityColor = quality === 'good' ? '#131211' : quality === 'poor' ? '#4a4744' : '#131211';
 
   return (
@@ -198,8 +203,8 @@ export default function ConsultRoom() {
           <div>
             <div style={s.peerName}>{isDoctor ? '' : 'Dr. '}{other?.name}</div>
             <div style={s.modeInfo}>
-              <span style={{ color: qualityColor, fontSize: 10 }}>{qualityIcon}</span>
-              {mode === 'video' ? ' Video' : mode === 'voice' ? ' Voice' : ' Text chat'}
+              <QualityIcon size={13} strokeWidth={2.2} color={qualityColor} style={{ verticalAlign: '-2px', marginRight: 4 }} />
+              {mode === 'video' ? 'Video' : mode === 'voice' ? 'Voice' : 'Text chat'}
               {quality !== 'good' && <span style={{ color: '#98938d', marginLeft: 6 }}>{quality === 'poor' ? '· Weak signal' : '· Offline'}</span>}
             </div>
           </div>
@@ -387,8 +392,8 @@ const s = {
   typing: { color: 'rgba(255,255,255,0.4)', fontSize: 12, padding: '0 4px' },
   inputArea: { background: 'linear-gradient(0deg, #000 0%, #181716 100%)', padding: '12px', display: 'flex', gap: 10, alignItems: 'center' },
   attachBtn: { background: 'none', border: 'none', color: '#6b6763', cursor: 'pointer', display: 'flex', padding: 4 },
-  chatInput: { flex: 1, background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '10px 14px', color: '#fff', fontSize: 14, outline: 'none' },
-  sendBtn: { background: '#fff', color: '#000', border: 'none', borderRadius: 8, padding: '10px 12px', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  chatInput: { flex: 1, background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: 8, padding: '10px 14px', color: '#fff', fontSize: 14, outline: 'none' },
+  sendBtn: { background: '#fff', color: '#000', border: 'none', borderRadius: 8, padding: '10px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' },
   sidePanel: { width: 320, background: '#fff', borderLeft: '1px solid #e2deda', display: 'flex', flexDirection: 'column', overflow: 'hidden' },
   sidePanelHeader: { padding: '14px 16px', borderBottom: '1px solid #e2deda', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 },
   closePanelBtn: { background: 'none', border: 'none', cursor: 'pointer', color: '#98938d', display: 'flex' },

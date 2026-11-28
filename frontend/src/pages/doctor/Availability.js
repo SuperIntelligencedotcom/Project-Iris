@@ -4,6 +4,7 @@ import { Clock, Save } from 'lucide-react';
 import Layout from '../../components/Layout';
 import Card, { SectionHeader, PrimaryButton } from '../../components/Card';
 import { useAuth } from '../../context/AuthContext';
+import { useFeedback } from '../../components/Feedback';
 
 const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 
@@ -17,6 +18,7 @@ const defaultDay = (dayOfWeek) => ({
 
 export default function Availability() {
   const { API } = useAuth();
+  const { notify } = useFeedback();
   const [schedule, setSchedule] = useState(DAYS.map((_, i) => defaultDay(i)));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -48,7 +50,7 @@ export default function Availability() {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
-      alert(err.response?.data?.error || 'Save failed');
+      notify({ tone: 'error', title: 'Could not save availability', message: err.response?.data?.error || 'Please try again in a moment.' });
     } finally {
       setSaving(false);
     }

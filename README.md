@@ -49,6 +49,10 @@ npm start           # → http://localhost:3000
 
 No PostgreSQL needed: it falls back to SQLite automatically.
 
+If `npm start` reports a SQLite sync error after an upgrade, stop the server
+and re-run `node seed.js` once — SQLite cannot alter a table that other tables
+reference, so the demo database is rebuilt rather than migrated.
+
 ---
 
 ## Seeing it without signing in

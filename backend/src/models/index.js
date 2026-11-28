@@ -23,6 +23,11 @@ const User = sequelize.define('User', {
   isOnline:         { type: DataTypes.BOOLEAN, defaultValue: false },
   consentGiven:     { type: DataTypes.BOOLEAN, defaultValue: false },
   consentDate:      { type: DataTypes.DATE },
+  // A shared-device account (a mother managing a child, a community health
+  // worker visiting a household) may act for another patient only when that
+  // patient has explicitly linked them. Never inferred from a demo phone.
+  proxyConsent:     { type: DataTypes.BOOLEAN, defaultValue: false },
+  proxyFor:         { type: DataTypes.JSON, defaultValue: [] },
 });
 
 // ─── PatientProfile ───────────────────────────────────────────────────────────
@@ -34,6 +39,7 @@ const PatientProfile = sequelize.define('PatientProfile', {
   address:            { type: DataTypes.TEXT },
   emergencyContact:   { type: DataTypes.STRING },
   emergencyPhone:     { type: DataTypes.STRING },
+  emergencyNumber:    { type: DataTypes.STRING },
   bloodType:          { type: DataTypes.STRING },
   allergies:          { type: DataTypes.TEXT },
   existingConditions: { type: DataTypes.TEXT },
@@ -231,6 +237,15 @@ const CareRequest = sequelize.define('CareRequest', {
   worldContext:     { type: DataTypes.TEXT },  // what is circulating right now that matters here
   scoredAt:         { type: DataTypes.DATE },
   patientFeedback:  { type: DataTypes.STRING }, // 'helped' | 'did_not_help'
+  // Impact instrumentation. Set server-side; a client can never write these.
+  firstReplyAt:     { type: DataTypes.DATE },
+  outcomeAt:        { type: DataTypes.DATE },
+  reopenCount:      { type: DataTypes.INTEGER, defaultValue: 0 },
+  // Emergency handover: what the patient was told and who acknowledged it.
+  emergencyNumber:  { type: DataTypes.STRING },
+  nearestHospital:  { type: DataTypes.STRING },
+  emergencyAckAt:   { type: DataTypes.DATE },
+  emergencyAckBy:   { type: DataTypes.UUID },
 });
 
 // ─── CallRequest ──────────────────────────────────────────────────────────────
@@ -255,6 +270,57 @@ const CallRequest = sequelize.define('CallRequest', {
   appointmentId:  { type: DataTypes.UUID },
   roomId:         { type: DataTypes.STRING },
   respondedAt:    { type: DataTypes.DATE },
+  // What happens after the fourth decline: a real task, not just a socket ping.
+  handoffDueAt:   { type: DataTypes.DATE },
+  handoffStatus:  { type: DataTypes.ENUM('none','open','done'), defaultValue: 'none' },
+});
+
+// ─── CallbackTask ─────────────────────────────────────────────────────────────
+// A clinician-owned promise to call the patient after four declined offers.
+const CallbackTask = sequelize.define('CallbackTask', {
+  id:            { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  callRequestId: { type: DataTypes.UUID },
+  patientId:     { type: DataTypes.UUID, allowNull: false },
+  doctorId:      { type: DataTypes.UUID, allowNull: false },
+  dueAt:         { type: DataTypes.DATE, allowNull: false },
+  status:        { type: DataTypes.ENUM('open','done','cancelled'), defaultValue: 'open' },
+  note:          { type: DataTypes.TEXT },
+  completedAt:   { type: DataTypes.DATE },
+});
+
+// ─── MetricEvent ──────────────────────────────────────────────────────────────
+// Anonymous product events used to prove the impact numbers in the submission.
+const MetricEvent = sequelize.define('MetricEvent', {
+  id:            { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  kind:          { type: DataTypes.STRING, allowNull: false }, // first_reply, outcome, degradation, decline...
+  patientId:     { type: DataTypes.UUID },
+  careRequestId: { type: DataTypes.UUID },
+  language:      { type: DataTypes.STRING },
+  data:          { type: DataTypes.JSON, defaultValue: {} },
+  at:            { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
+});
+
+// ─── AuditLog ─────────────────────────────────────────────────────────────────
+// Clinical governance: every decision that changes care is attributable.
+const AuditLog = sequelize.define('AuditLog', {
+  id:         { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  actorId:    { type: DataTypes.UUID },
+  actorRole:  { type: DataTypes.STRING },
+  action:     { type: DataTypes.STRING, allowNull: false },
+  subjectId:  { type: DataTypes.UUID },
+  subjectType:{ type: DataTypes.STRING },
+  detail:     { type: DataTypes.JSON, defaultValue: {} },
+  at:         { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
+});
+
+// ─── CaregiverLink ────────────────────────────────────────────────────────────
+// Explicit, revocable proxy access for shared devices and community workers.
+const CaregiverLink = sequelize.define('CaregiverLink', {
+  id:        { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  patientId: { type: DataTypes.UUID, allowNull: false },
+  caregiverId: { type: DataTypes.UUID, allowNull: false },
+  status:    { type: DataTypes.ENUM('pending','active','revoked'), defaultValue: 'pending' },
+  note:      { type: DataTypes.STRING },
 });
 
 // ─── HealthSignal ─────────────────────────────────────────────────────────────
@@ -299,6 +365,14 @@ User.hasMany(CareRequest, { as: 'careRequests', foreignKey: 'patientId' });
 CallRequest.belongsTo(User, { as: 'patient', foreignKey: 'patientId' });
 CallRequest.belongsTo(User, { as: 'doctor', foreignKey: 'doctorId' });
 CallRequest.belongsTo(CareRequest, { as: 'careRequest', foreignKey: 'careRequestId' });
+CallRequest.hasMany(CallbackTask, { foreignKey: 'callRequestId', as: 'callbackTasks' });
+CallbackTask.belongsTo(CallRequest, { foreignKey: 'callRequestId', as: 'callRequest' });
+CallbackTask.belongsTo(User, { as: 'patient', foreignKey: 'patientId' });
+CallbackTask.belongsTo(User, { as: 'doctor', foreignKey: 'doctorId' });
+
+CaregiverLink.belongsTo(User, { as: 'patient', foreignKey: 'patientId' });
+CaregiverLink.belongsTo(User, { as: 'caregiver', foreignKey: 'caregiverId' });
+User.hasMany(CaregiverLink, { as: 'caregiverLinks', foreignKey: 'caregiverId' });
 
 module.exports = {
   sequelize,
@@ -307,4 +381,5 @@ module.exports = {
   Consultation, Message,
   Prescription, Referral, TestResult, Payment, Vital,
   CareRequest, CallRequest, HealthSignal,
+  CallbackTask, MetricEvent, AuditLog, CaregiverLink,
 };

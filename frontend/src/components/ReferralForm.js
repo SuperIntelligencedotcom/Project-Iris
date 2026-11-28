@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useFeedback } from './Feedback';
 import { PrimaryButton, Input, Textarea, Select } from './Card';
 
 export default function ReferralForm({ consultationId, patientId, onClose, inline }) {
   const { API } = useAuth();
+  const { notify } = useFeedback();
   const [type, setType] = useState('specialist');
   const [specialistType, setSpecialistType] = useState('');
   const [hospitalName, setHospitalName] = useState('');
@@ -32,7 +34,7 @@ export default function ReferralForm({ consultationId, patientId, onClose, inlin
       setSaved(true);
       setTimeout(() => { setSaved(false); if (onClose) onClose(); }, 1500);
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to save referral');
+      notify({ tone: 'error', title: 'Could not send referral', message: err.response?.data?.error || 'Please try again in a moment.' });
     } finally {
       setSaving(false);
     }

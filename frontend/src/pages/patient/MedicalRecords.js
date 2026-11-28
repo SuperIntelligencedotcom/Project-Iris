@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { FileText, Upload, ChevronDown, ChevronUp, Download } from 'lucide-react';
 import Layout from '../../components/Layout';
-import Card, { SectionHeader, Badge, Field, PrimaryButton } from '../../components/Card';
+import Card, { SectionHeader, Badge, Field } from '../../components/Card';
 import { useAuth } from '../../context/AuthContext';
 import { downloadPrescriptionPDF } from '../../services/pdf';
 

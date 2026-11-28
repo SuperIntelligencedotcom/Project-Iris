@@ -3,9 +3,10 @@ const router = express.Router();
 const { v4: uuidv4 } = require('uuid');
 const { Op } = require('sequelize');
 const {
-  CallRequest, CareRequest, Appointment, Availability, User, DoctorProfile, Payment,
+  CallRequest, CareRequest, Appointment, Availability, User, DoctorProfile, Payment, CallbackTask,
 } = require('../models');
 const { auth, requireClinician, requirePatient } = require('../middleware/auth');
+const { audit, metric } = require('../services/audit');
 const { emit } = require('../utils/socket');
 
 /**
@@ -247,16 +248,29 @@ router.patch('/:id/decline', auth, requirePatient, async (req, res) => {
     const { reason } = req.body;
     await call.update({ status: 'declined', declineReason: reason || null, respondedAt: new Date() });
 
-    // Exhausted the automatic attempts — hand it back to the clinician.
+    // Exhausted the automatic attempts — hand it back as a tracked callback,
+    // with a due time the patient can be shown and the clinician must clear.
     if (call.attempt >= MAX_ATTEMPTS) {
-      emit('call:declined-final', { callId: call.id, patientId: call.patientId, doctorId: call.doctorId },
+      const dueAt = new Date(Date.now() + 24 * 36e5);
+      const task = await CallbackTask.create({
+        callRequestId: call.id,
+        patientId: call.patientId,
+        doctorId: call.doctorId,
+        dueAt,
+        note: reason || 'Four offered times declined — agree a time directly',
+      });
+      await call.update({ handoffDueAt: dueAt, handoffStatus: 'open' });
+      await audit(req.user, 'call.handoff_created', { callId: call.id, taskId: task.id, dueAt }, { id: call.id, type: 'CallRequest' });
+      await metric('call_handoff', { patientId: call.patientId, language: req.user.language, data: { callId: call.id, attempt: call.attempt } });
+      emit('call:declined-final', { callId: call.id, taskId: task.id, patientId: call.patientId, doctorId: call.doctorId, dueAt },
         { toUser: call.doctorId, toClinicians: true });
       return res.json({
         call,
         replacement: null,
+        handoff: { id: task.id, dueAt },
         message:
-          'That is four times now, so we will stop guessing. Your doctor has been told and will ' +
-          'contact you directly to agree a time that works.',
+          'That is four times now, so we will stop guessing. Your doctor has been given a ' +
+          'callback task and will contact you directly. We expect them to call within 24 hours.',
       });
     }
 
@@ -307,6 +321,38 @@ router.patch('/:id/cancel', auth, requireClinician, async (req, res) => {
     await call.update({ status: 'cancelled', respondedAt: new Date() });
     emit('call:cancelled', { callId: call.id }, { toUser: call.patientId });
     res.json(call);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ─── Callback handoffs ────────────────────────────────────────────────────────
+
+/** Open callback promises for the logged-in clinician. */
+router.get('/handoffs', auth, requireClinician, async (req, res) => {
+  try {
+    const rows = await CallbackTask.findAll({
+      where: { doctorId: req.user.id, status: 'open' },
+      include: [{ model: User, as: 'patient', attributes: ['id', 'name', 'phone'] }],
+      order: [['dueAt', 'ASC']],
+    });
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/** PATCH /calls/handoffs/:id/done — close the promise once contact happened. */
+router.patch('/handoffs/:id/done', auth, requireClinician, async (req, res) => {
+  try {
+    const task = await CallbackTask.findByPk(req.params.id);
+    if (!task) return res.status(404).json({ error: 'Not found' });
+    if (task.doctorId !== req.user.id) return res.status(403).json({ error: 'Not your callback' });
+    await task.update({ status: 'done', completedAt: new Date() });
+    await CallRequest.update({ handoffStatus: 'done' }, { where: { id: task.callRequestId } });
+    await audit(req.user, 'call.handoff_done', { taskId: task.id }, { id: task.id, type: 'CallbackTask' });
+    emit('call:handoff-done', { taskId: task.id, patientId: task.patientId }, { toUser: task.patientId });
+    res.json(task);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

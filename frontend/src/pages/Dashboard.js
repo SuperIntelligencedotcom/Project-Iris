@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { Hand, LogOut, WifiOff, Clock3, Stethoscope, Pill, ClipboardList, SearchCheck, MailOpen } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getCachedConsultations, cacheConsultation } from '../services/offline';
 
@@ -48,24 +49,29 @@ export default function Dashboard() {
       {/* Top bar */}
       <div style={styles.topBar}>
         <div>
-          <div style={styles.greeting}>👋 {t('dashboard')}</div>
+          <div style={styles.greeting}>
+            <Hand size={14} strokeWidth={2} style={{ verticalAlign: '-2px', marginRight: 5 }} />
+            {t('dashboard')}
+          </div>
           <div style={styles.userName}>{user?.name}</div>
           <div style={styles.roleTag}>{t(user?.role)}</div>
         </div>
-        <button style={styles.logoutBtn} onClick={logout}>🚪 {t('logout')}</button>
+        <button style={{ ...styles.logoutBtn, display: 'inline-flex', alignItems: 'center', gap: 7 }} onClick={logout}>
+          <LogOut size={15} strokeWidth={2} /> {t('logout')}
+        </button>
       </div>
 
       {/* Offline banner */}
       {isOffline && (
-        <div style={styles.offlineBanner}>
-          📵 {t('offlineMode')}
+        <div style={{ ...styles.offlineBanner, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <WifiOff size={15} strokeWidth={2} /> {t('offlineMode')}
         </div>
       )}
 
       {/* Pending verification banner */}
       {isPendingVerification && (
-        <div style={styles.pendingBanner}>
-          ⏳ {t('pendingVerification')}
+        <div style={{ ...styles.pendingBanner, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Clock3 size={15} strokeWidth={2} /> {t('pendingVerification')}
         </div>
       )}
 
@@ -73,16 +79,16 @@ export default function Dashboard() {
       {!isPendingVerification && (
         <div style={styles.actionsGrid}>
           {user?.role === 'patient' && (
-            <ActionCard icon="🩺" label={t('startConsultation')} color="#131211" onClick={() => navigate('/consult/new')} />
+            <ActionCard Icon={Stethoscope} label={t('startConsultation')} color="#131211" onClick={() => navigate('/consult/new')} />
           )}
           {user?.role === 'patient' && (
-            <ActionCard icon="💊" label={t('prescriptions')} color="#3a3734" onClick={() => navigate('/prescriptions')} />
+            <ActionCard Icon={Pill} label={t('prescriptions')} color="#3a3734" onClick={() => navigate('/prescriptions')} />
           )}
           {['doctor', 'nurse', 'health_worker'].includes(user?.role) && (
-            <ActionCard icon="📋" label={t('myConsultations')} color="#131211" onClick={() => navigate('/consultations')} />
+            <ActionCard Icon={ClipboardList} label={t('myConsultations')} color="#131211" onClick={() => navigate('/consultations')} />
           )}
           {user?.role === 'admin' && (
-            <ActionCard icon="🔎" label={t('verifyCredentials')} color="#2e2c2a" onClick={() => navigate('/admin')} />
+            <ActionCard Icon={SearchCheck} label={t('verifyCredentials')} color="#2e2c2a" onClick={() => navigate('/admin')} />
           )}
         </div>
       )}
@@ -94,7 +100,7 @@ export default function Dashboard() {
           <div style={styles.loadingText}>Loading...</div>
         ) : consultations.length === 0 ? (
           <div style={styles.emptyState}>
-            <span style={{ fontSize: 48 }}>📭</span>
+            <MailOpen size={48} strokeWidth={1.4} color="#98938d" />
             <p>{t('noHistory')}</p>
           </div>
         ) : (
@@ -117,10 +123,10 @@ export default function Dashboard() {
   );
 }
 
-function ActionCard({ icon, label, color, onClick }) {
+function ActionCard({ Icon, label, color, onClick }) {
   return (
     <button style={{ ...styles.actionCard, background: color }} onClick={onClick}>
-      <span style={{ fontSize: 36 }}>{icon}</span>
+      <Icon size={34} strokeWidth={1.7} />
       <span style={styles.actionLabel}>{label}</span>
     </button>
   );

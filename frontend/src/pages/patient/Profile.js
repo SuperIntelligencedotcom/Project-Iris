@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
-import { User, Phone, Mail, MapPin, AlertCircle, Heart, Pill, Shield } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { User, AlertCircle, Heart, Shield, Globe, Users, Trash2, Info } from 'lucide-react';
 import Layout from '../../components/Layout';
 import Card, { SectionHeader, Input, Textarea, PrimaryButton } from '../../components/Card';
 import { useAuth } from '../../context/AuthContext';
+import { useFeedback } from '../../components/Feedback';
+import { applyLanguage, configuredLanguages, currentLanguage } from '../../services/language';
 
 export default function PatientProfile() {
+  const { t } = useTranslation();
   const { user, updateUser, API } = useAuth();
-  const [profile, setProfile] = useState(null);
+  const { notify } = useFeedback();
   const [tab, setTab] = useState('personal');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -20,6 +24,11 @@ export default function PatientProfile() {
   const [address, setAddress] = useState('');
   const [ecName, setEcName] = useState('');
   const [ecPhone, setEcPhone] = useState('');
+  const [hospital, setHospital] = useState('');
+  const [emergencyNumber, setEmergencyNumber] = useState('');
+  const [caregiverPhone, setCaregiverPhone] = useState('');
+  const [caregivers, setCaregivers] = useState([]);
+  const [caregiverError, setCaregiverError] = useState('');
 
   // Medical
   const [bloodType, setBloodType] = useState('');
@@ -38,12 +47,13 @@ export default function PatientProfile() {
       setName(data.name || '');
       setEmail(data.email || '');
       const p = data.patientProfile || {};
-      setProfile(p);
       setDob(p.dateOfBirth || '');
       setGender(p.gender || '');
       setAddress(p.address || '');
       setEcName(p.emergencyContact || '');
       setEcPhone(p.emergencyPhone || '');
+      setHospital(p.nearestHospital || '');
+      setEmergencyNumber(p.emergencyNumber || '');
       setBloodType(p.bloodType || '');
       setAllergies(p.allergies || '');
       setConditions(p.existingConditions || '');
@@ -53,7 +63,34 @@ export default function PatientProfile() {
       setInsurer(p.insuranceProvider || '');
       setInsuranceNo(p.insuranceNumber || '');
     });
+    axios.get(`${API}/patients/caregivers/mine`).then(({ data }) => setCaregivers(data)).catch(() => {});
   }, [API]);
+
+  const addCaregiver = async () => {
+    setCaregiverError('');
+    try {
+      const { data } = await axios.post(`${API}/patients/caregivers`, { phone: caregiverPhone });
+      setCaregivers((prev) => [...prev.filter((c) => c.id !== data.link.id), data.link]);
+      setCaregiverPhone('');
+    } catch (err) {
+      setCaregiverError(err.response?.data?.error || 'Could not link that number');
+    }
+  };
+
+  const revokeCaregiver = async (id) => {
+    await axios.delete(`${API}/patients/caregivers/${id}`).catch(() => {});
+    setCaregivers((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  const chooseLanguage = async (code) => {
+    const lang = configuredLanguages().find((l) => l.code === code);
+    await applyLanguage(code, { user, updateUser, API });
+    notify({
+      tone: 'success',
+      title: t('ui.languageChanged'),
+      message: t('ui.nowSpeaks', { lang: lang?.label || code }),
+    });
+  };
 
   const save = async () => {
     setSaving(true);
@@ -61,7 +98,7 @@ export default function PatientProfile() {
       await axios.patch(`${API}/patients/me`, { name, email });
       await axios.patch(`${API}/patients/me/profile`, {
         dateOfBirth: dob, gender, address,
-        emergencyContact: ecName, emergencyPhone: ecPhone,
+        emergencyContact: ecName, emergencyPhone: ecPhone, emergencyNumber, nearestHospital: hospital,
         bloodType, allergies, existingConditions: conditions,
         currentMedications: medications, previousOperations: operations,
         relevantHistory: history, insuranceProvider: insurer, insuranceNumber: insuranceNo,
@@ -70,7 +107,7 @@ export default function PatientProfile() {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
-      alert(err.response?.data?.error || 'Save failed');
+      notify({ tone: 'error', title: 'Could not save your details', message: err.response?.data?.error || 'Please try again in a moment.' });
     } finally {
       setSaving(false);
     }
@@ -80,6 +117,7 @@ export default function PatientProfile() {
     { id: 'personal', label: 'Personal Details', icon: User },
     { id: 'medical', label: 'Medical History', icon: Heart },
     { id: 'insurance', label: 'Insurance', icon: Shield },
+    { id: 'caregivers', label: 'Trusted helpers', icon: Users },
   ];
 
   return (
@@ -106,8 +144,19 @@ export default function PatientProfile() {
               <Input label="Date of Birth" type="date" value={dob} onChange={(e) => setDob(e.target.value)} />
               <Input label="Phone Number" value={user?.phone || ''} onChange={() => {}} hint="Phone cannot be changed" />
               <Input label="Email Address" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: '#6e7590', marginBottom: 2 }}>
+                <Globe size={15} />
+                <span style={{ flex: 1 }}>{t('ui.changeLanguage')}</span>
+                <select value={currentLanguage()} onChange={(e) => chooseLanguage(e.target.value)} style={s.langBtn}>
+                  {configuredLanguages().map((lang) => (
+                    <option key={lang.code} value={lang.code}>{lang.flag} {lang.label}</option>
+                  ))}
+                </select>
+              </label>
             </div>
             <Input label="Home Address" value={address} onChange={(e) => setAddress(e.target.value)} />
+            <Input label="Nearest hospital / clinic" value={hospital} onChange={(e) => setHospital(e.target.value)} hint="Shown to the clinician who answers an emergency" />
+            <Input label="Local emergency number" value={emergencyNumber} onChange={(e) => setEmergencyNumber(e.target.value)} placeholder="e.g. 999, 112, 911" hint="The number Iris tells you to call first" />
             <div style={{ marginBottom: 14 }}>
               <label style={s.label}>Gender</label>
               <div style={s.radioGroup}>
@@ -155,6 +204,42 @@ export default function PatientProfile() {
           </>
         )}
 
+        {tab === 'caregivers' && (
+          <>
+            <SectionHeader title="Trusted helpers" icon={Users} />
+            <p style={s.note}>
+              On a shared phone, nobody can see your record unless you add them here. You can
+              remove them at any time. A helper can see your history but cannot change it.
+            </p>
+            <div style={s.linkRow}>
+              <Input label="Helper's phone number" value={caregiverPhone} onChange={(e) => setCaregiverPhone(e.target.value)} placeholder="with country code" />
+              <button style={s.linkBtn} onClick={addCaregiver} disabled={!caregiverPhone.trim()}>Add</button>
+            </div>
+            {caregiverError && <p style={s.err}>{caregiverError}</p>}
+            {caregivers.length === 0 ? (
+              <p style={s.note}>No trusted helpers yet.</p>
+            ) : caregivers.map((c) => (
+              <div key={c.id} style={s.linkRow}>
+                <span style={{ flex: 1, fontSize: 14 }}>
+                  <strong>{c.caregiver?.name || 'Helper'}</strong> · {c.caregiver?.phone}
+                </span>
+                <button style={s.revokeBtn} onClick={() => revokeCaregiver(c.id)}>
+                  <Trash2 size={14} /> Remove
+                </button>
+              </div>
+            ))}
+          </>
+        )}
+
+        <div style={s.disclosure}>
+          <Info size={15} />
+          <span>
+            Iris gives guidance, not a diagnosis. It never prescribes medicine. In an emergency,
+            call your local emergency number first — Iris alerts a clinician as well, but it is
+            not a substitute for emergency services.
+          </span>
+        </div>
+
         <div style={{ marginTop: 8 }}>
           <PrimaryButton onClick={save} disabled={saving} size="lg">
             {saving ? 'Saving...' : saved ? 'Saved!' : 'Save Changes'}
@@ -174,4 +259,11 @@ const s = {
   select: { width: '100%', padding: '10px 12px', borderRadius: 8, border: '1.5px solid #e2deda', fontSize: 14, outline: 'none', background: '#fff', boxSizing: 'border-box' },
   radioGroup: { display: 'flex', gap: 16, flexWrap: 'wrap' },
   radioLabel: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, cursor: 'pointer', color: '#2e2c2a' },
+  langBtn: { padding: '9px 11px', borderRadius: 8, border: '1.5px solid #e2deda', background: '#faf9f7', cursor: 'pointer', fontSize: 13, color: '#2e2c2a', maxWidth: 190 },
+  note: { fontSize: 13, color: '#6b6763', lineHeight: 1.6, margin: '0 0 14px' },
+  linkRow: { display: 'flex', alignItems: 'flex-end', gap: 10, marginBottom: 12 },
+  linkBtn: { padding: '10px 18px', borderRadius: 8, border: 'none', background: '#131211', color: '#fff', cursor: 'pointer', fontWeight: 700, fontSize: 13.5 },
+  revokeBtn: { display: 'flex', alignItems: 'center', gap: 5, padding: '8px 12px', borderRadius: 8, border: '1.5px solid #e2deda', background: '#fff', cursor: 'pointer', fontSize: 12.5, color: '#6b6763' },
+  err: { fontSize: 12.5, color: '#b8374e', margin: '-6px 0 12px' },
+  disclosure: { display: 'flex', gap: 9, alignItems: 'flex-start', background: '#faf9f7', border: '1px solid #e2deda', borderRadius: 8, padding: '12px 14px', fontSize: 12.5, color: '#6b6763', lineHeight: 1.55, marginTop: 18 },
 };

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import './i18n';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { FeedbackProvider } from './components/Feedback';
 
 // Public
 import Landing from './pages/Landing';
@@ -13,6 +14,7 @@ import ConsentScreen from './pages/ConsentScreen';
 import PatientDashboard from './pages/patient/Dashboard';
 import PatientProfile from './pages/patient/Profile';
 import Care from './pages/patient/Care';
+import Conversations from './pages/patient/Conversations';
 import MedicalRecords from './pages/patient/MedicalRecords';
 import Payments from './pages/patient/Payments';
 
@@ -89,7 +91,7 @@ function ProfileRoute() {
 // ─── App shell ────────────────────────────────────────────────────────────────
 
 function AppRoutes() {
-  const { user } = useAuth();
+  const { user, updateUser, API } = useAuth();
   // Language picker: show only if no language stored AND user is not logged in
   // (logged-in users can change language from settings — don't block their navigation)
   // The language picker used to block the very first screen, which meant
@@ -108,6 +110,7 @@ function AppRoutes() {
   if (showLangPicker) {
     return (
       <LanguageSelect
+        languageContext={{ user, updateUser, API }}
         onSelect={() => setShowLangPicker(false)}
         onBack={() => setShowLangPicker(false)}
       />
@@ -132,6 +135,7 @@ function AppRoutes() {
       {/* The patient's way in. /book kept as a redirect — it is in muscle
           memory, and in old links, but there is no booking form any more. */}
       <Route path="/care"         element={<ProtectedRoute><PatientRoute><Care /></PatientRoute></ProtectedRoute>} />
+      <Route path="/conversations" element={<ProtectedRoute><PatientRoute><Conversations /></PatientRoute></ProtectedRoute>} />
       <Route path="/book"         element={<Navigate to="/care" replace />} />
       <Route path="/appointments" element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
       <Route path="/records"      element={<ProtectedRoute><MedicalRecords /></ProtectedRoute>} />
@@ -159,9 +163,11 @@ function Splash() {
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <FeedbackProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </FeedbackProvider>
     </AuthProvider>
   );
 }

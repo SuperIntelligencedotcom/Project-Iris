@@ -1,13 +1,16 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import { useTranslation } from 'react-i18next';
 import {
   Send, Mic, Square, AlertTriangle, CheckCircle2, Volume2, VolumeX,
   MessageSquare, Stethoscope, Sparkles, RotateCcw, ChevronRight, Hand,
+  Phone, MapPin, WifiOff,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
   createSpeaker, createListener, speechRecognitionSupported, voicesReady, voiceLabel,
 } from '../services/voice';
+import { queueAgentTurn, syncAgentTurns } from '../services/offline';
 import { c, grad, iris, tone, radius, shadow } from '../theme';
 
 /**
@@ -29,8 +32,9 @@ import { c, grad, iris, tone, radius, shadow } from '../theme';
 const SILENCE_MS = 3000;   // a pause this long might mean they have finished
 const GRACE_MS   = 2000;   // then a visible countdown they can cancel
 
-export default function IrisAgent({ careRequestId, initialComplaint, onOutcome }) {
+export default function IrisAgent({ careRequestId, initialComplaint, initialMessages, onOutcome }) {
   const { API, user } = useAuth();
+  const { t } = useTranslation();
 
   const [mode, setMode] = useState(null);           // 'voice' | 'type'
   const [messages, setMessages] = useState([]);
@@ -40,6 +44,13 @@ export default function IrisAgent({ careRequestId, initialComplaint, onOutcome }
   const [escalationReason, setEscalationReason] = useState('');
   const [summary, setSummary] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [queued, setQueued] = useState(false);
+  const [profile, setProfile] = useState(null);
+  const [emergencyInfo, setEmergencyInfo] = useState(null);
+  const [acknowledged, setAcknowledged] = useState(false);
+
+  const language = user?.language || 'en';
+  const emergencyNumber = profile?.emergencyNumber || '112';
 
   // Voice state
   const [listening, setListening] = useState(false);
@@ -61,10 +72,15 @@ export default function IrisAgent({ careRequestId, initialComplaint, onOutcome }
 
   // ── Speaker ───────────────────────────────────────────────────────────────
   useEffect(() => {
-    voicesReady().then(() => setVoiceName(voiceLabel(user?.language || 'en')));
-    speakerRef.current = createSpeaker({ lang: user?.language || 'en', rate: 0.96 });
+    voicesReady().then(() => setVoiceName(voiceLabel(language)));
+    speakerRef.current = createSpeaker({ lang: language, rate: 0.96 });
     return () => speakerRef.current?.cancel();
-  }, [user?.language]);
+  }, [language]);
+
+  // Emergency details are read from the patient's own profile — never guessed.
+  useEffect(() => {
+    axios.get(`${API}/patients/me`).then(({ data }) => setProfile(data.patientProfile || null)).catch(() => {});
+  }, [API]);
 
   const say = useCallback(async (text) => {
     if (!ttsOn || !speakerRef.current) return;
@@ -84,11 +100,38 @@ export default function IrisAgent({ careRequestId, initialComplaint, onOutcome }
     setSpeaking(false);
   }, []);
 
+  // Re-send anything the patient said while the signal was gone.
+  const flushTurns = useCallback(async () => {
+    try {
+      const any = await syncAgentTurns(API, (reply, history) => {
+        const next = [...history, { role: 'assistant', content: reply.reply || '' }];
+        setMessages(next);
+        say(reply.reply || '');
+        if (reply.phase === 'emergency') { setOutcome('emergency'); setQueued(false); }
+        else if (reply.escalate) { setOutcome('escalated'); setQueued(false); }
+        else if (reply.resolved) { setOutcome('resolved'); setQueued(false); }
+      });
+      if (any > 0) setQueued(false);
+    } catch {
+      // A stale offline store should not break a live conversation.
+    }
+  }, [API, say]);
+
+  useEffect(() => {
+    flushTurns();
+    window.addEventListener('online', flushTurns);
+    return () => window.removeEventListener('online', flushTurns);
+  }, [flushTurns]);
+
   // ── Talking to the agent ──────────────────────────────────────────────────
   const send = useCallback(async (history) => {
     setThinking(true);
     try {
-      const { data } = await axios.post(`${API}/ai/agent`, { messages: history });
+      const { data } = await axios.post(`${API}/ai/agent`, {
+        messages: history,
+        language,
+        careRequestId,
+      });
       const reply = data.reply || '';
       const next = [...history, { role: 'assistant', content: reply }];
       setMessages(next);
@@ -107,16 +150,23 @@ export default function IrisAgent({ careRequestId, initialComplaint, onOutcome }
         finishUp(next, { resolve: true, triageLevel: 'routine' });
       }
     } catch {
-      const fallback =
-        'Something went wrong at my end — that is my fault, not yours. ' +
-        'Everything you have told me is saved. Please try sending that again.';
-      setMessages([...history, { role: 'assistant', content: fallback }]);
-      say(fallback);
+      // A server error is not the same as no signal: keep the turn local
+      // either way, so nothing the patient already said is ever lost.
+      await queueAgentTurn({ messages: history, language, careRequestId }).catch(() => {});
+      setQueued(true);
+      axios.post(`${API}/metrics`, {
+        kind: 'offline_queued', careRequestId, data: { type: 'agent_turn' },
+      }).catch(() => {});
+      if (navigator.onLine) {
+        const fallback = t('flow.agent.error');
+        setMessages([...history, { role: 'assistant', content: fallback }]);
+        say(fallback);
+      }
     } finally {
       setThinking(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [API, say]);
+  }, [API, say, language, careRequestId, t]);
 
   /** Write the conversation and its outcome back to the care request. */
   const persist = useCallback(async (conversation, extra = {}) => {
@@ -157,9 +207,13 @@ export default function IrisAgent({ careRequestId, initialComplaint, onOutcome }
   const begin = async (chosen) => {
     setMode(chosen);
     setTtsOn(chosen === 'voice');
-    const opening = initialComplaint
-      ? [{ role: 'user', content: initialComplaint }]
-      : [];
+    // A reopened case keeps its transcript. Iris picks up mid-conversation
+    // instead of asking the patient to start from the beginning again.
+    const opening = Array.isArray(initialMessages) && initialMessages.length
+      ? initialMessages.filter((m) => m.role !== 'system')
+      : initialComplaint
+        ? [{ role: 'user', content: initialComplaint }]
+        : [];
     setMessages(opening);
     await send(opening);
   };
@@ -235,6 +289,41 @@ export default function IrisAgent({ careRequestId, initialComplaint, onOutcome }
     setCountdown(null);
   };
 
+  // ── Emergency escape action ───────────────────────────────────────────────
+  // Always available, even mid-conversation. It stops everything else, shows
+  // local instructions immediately, and raises an alert a clinician must ack.
+  const raiseEmergency = async () => {
+    hush();
+    listenerRef.current?.stop();
+    setListening(false);
+    setCountdown(null);
+    const flag = { role: 'user', content: 'I think this is an emergency — I need help now.' };
+    const next = [...messagesRef.current, flag];
+    setMessages(next);
+    setOutcome('emergency');
+    try {
+      const { data } = await axios.post(`${API}/care-requests/${careRequestId}/emergency`, {
+        emergencyNumber,
+      });
+      setEmergencyInfo(data);
+      persist(next, { escalate: true, triageLevel: 'emergency' });
+    } catch {
+      // The advice on screen does not depend on the network.
+      setEmergencyInfo({ emergencyNumber, nearestHospital: profile?.nearestHospital || null });
+    }
+  };
+
+  // Watch for the clinician's acknowledgement so the patient knows it landed.
+  useEffect(() => {
+    if (outcome !== 'emergency' || !careRequestId) return undefined;
+    const check = () => axios.get(`${API}/care-requests/${careRequestId}`)
+      .then(({ data }) => { if (data.emergencyAckAt) setAcknowledged(true); })
+      .catch(() => {});
+    check();
+    const interval = setInterval(check, 5000);
+    return () => clearInterval(interval);
+  }, [outcome, careRequestId, API]);
+
   // ── Auto-listen in voice mode once the agent stops talking ────────────────
   useEffect(() => {
     if (mode !== 'voice' || outcome || thinking || speaking || listening) return;
@@ -260,22 +349,42 @@ export default function IrisAgent({ careRequestId, initialComplaint, onOutcome }
   // ═══ Emergency ════════════════════════════════════════════════════════════
   if (outcome === 'emergency') {
     const last = display(messages[messages.length - 1]?.content || '');
+    const number = emergencyInfo?.emergencyNumber || emergencyNumber;
+    const facility = emergencyInfo?.nearestHospital || profile?.nearestHospital;
+    const contact = profile?.emergencyPhone;
+    const smsBody = encodeURIComponent('I need emergency help. Please come / call an ambulance. Location: ' + (facility || 'see me'));
     return (
       <div style={s.emergency} className="fade-up">
         <div style={s.emergencyIcon}><AlertTriangle size={30} color="#fff" strokeWidth={2.2} /></div>
-        <h2 style={s.emergencyTitle}>Get help now — do not wait for us</h2>
-        <p style={s.emergencyBody}>{last}</p>
+        <h2 style={s.emergencyTitle}>{t('flow.agent.emergencyTitle')}</h2>
+        <p style={s.emergencyBody}>{last || t('flow.agent.emergencyText')}</p>
+
         <div style={s.emergencyNumbers}>
-          <span style={s.emergencyNumber}>999</span>
-          <span style={s.emergencyOr}>or</span>
-          <span style={s.emergencyNumber}>112</span>
-          <span style={s.emergencyOr}>or your local emergency number</span>
+          <a style={s.emergencyCall} href={`tel:${number}`}>
+            <Phone size={17} /> {t('flow.agent.call')} · {number}
+          </a>
         </div>
+
+        {contact && (
+          <a style={s.emergencySms} href={`sms:${contact}?body=${smsBody}`}>
+            Message emergency contact ({contact})
+          </a>
+        )}
+
+        {facility && (
+          <div style={s.emergencyFacility}>
+            <MapPin size={16} /> <span>{t('flow.agent.nearest')}: <strong>{facility}</strong></span>
+          </div>
+        )}
+
         {escalationReason && (
           <p style={s.emergencyWhy}>What I noticed: {escalationReason}</p>
         )}
+
         <p style={s.emergencyFoot}>
-          A doctor on Iris has been alerted at the same time, with everything you told me.
+          {acknowledged
+            ? 'A clinician on Iris has acknowledged your alert.'
+            : t('flow.agent.sent')}
         </p>
       </div>
     );
@@ -398,9 +507,20 @@ export default function IrisAgent({ careRequestId, initialComplaint, onOutcome }
         {/* Barge-in. Deliberately always present while it is talking. */}
         {speaking && (
           <button data-compact className="press" style={s.bargeIn} onClick={isVoice ? () => { hush(); startListening(); } : hush}>
-            <Hand size={13} /> Let me speak
+            <Hand size={13} /> {t('flow.agent.letMeSpeak')}
           </button>
         )}
+
+        {/* Emergency escape — always present, never buried in a menu. */}
+        <button
+          data-compact
+          className="press"
+          style={s.escapebtn}
+          onClick={raiseEmergency}
+          title={t('flow.agent.emergencyButton')}
+        >
+          <AlertTriangle size={13} /> <span className="escape-label">{t('flow.agent.emergencyButton')}</span>
+        </button>
 
         <button
           data-compact
@@ -411,6 +531,10 @@ export default function IrisAgent({ careRequestId, initialComplaint, onOutcome }
           {ttsOn ? <Volume2 size={15} /> : <VolumeX size={15} />}
         </button>
       </div>
+
+      {queued && (
+        <div style={s.queued}><WifiOff size={14} /> {t('flow.agent.savedOffline')}</div>
+      )}
 
       {/* Transcript */}
       <div style={s.messages}>
@@ -576,6 +700,8 @@ const s = {
   headerName: { fontSize: 14.5, fontWeight: 750, color: c.ink, letterSpacing: '-0.01em' },
   headerState: { fontSize: 12, color: c.muted },
   bargeIn: { display: 'flex', alignItems: 'center', gap: 5, background: c.ink, color: '#fff', border: 'none', borderRadius: radius.pill, padding: '7px 13px', fontSize: 12, fontWeight: 700, cursor: 'pointer', flexShrink: 0 },
+  escapebtn: { display: 'flex', alignItems: 'center', gap: 5, background: tone.critical.wash, color: tone.critical.text, border: `1.5px solid ${tone.critical.line}`, borderRadius: radius.pill, padding: '7px 12px', fontSize: 11.5, fontWeight: 750, cursor: 'pointer', flexShrink: 0 },
+  queued: { display: 'flex', alignItems: 'center', gap: 7, marginTop: 10, background: tone.high.wash, border: `1px solid ${tone.high.line}`, color: tone.high.text, borderRadius: radius.sm, padding: '9px 12px', fontSize: 12.5 },
   ttsBtn: { display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, background: '#fff', border: `1px solid ${c.line}`, borderRadius: 9, cursor: 'pointer', color: c.muted, flexShrink: 0 },
 
   messages: { flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, padding: '14px 0', minHeight: 230, maxHeight: 420 },
@@ -621,8 +747,9 @@ const s = {
   emergencyTitle: { fontSize: 22, fontWeight: 800, color: tone.critical.text, margin: '0 0 12px', letterSpacing: '-0.02em' },
   emergencyBody: { background: tone.critical.wash, border: `1px solid ${tone.critical.line}`, borderRadius: radius.md, padding: '15px 18px', fontSize: 14.5, lineHeight: 1.65, color: c.body, textAlign: 'left', margin: '0 0 16px' },
   emergencyNumbers: { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 },
-  emergencyNumber: { fontSize: 26, fontWeight: 800, color: tone.critical.fill, letterSpacing: '-0.02em' },
-  emergencyOr: { fontSize: 13, color: c.muted },
+  emergencyCall: { display: 'inline-flex', alignItems: 'center', gap: 9, background: tone.critical.fill, color: '#fff', borderRadius: radius.md, padding: '14px 26px', fontSize: 16, fontWeight: 800, textDecoration: 'none', boxShadow: '0 6px 20px rgba(214,69,93,0.3)' },
+  emergencySms: { display: 'block', width: 'fit-content', margin: '0 auto 12px', color: c.accent, fontSize: 13.5, fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3 },
+  emergencyFacility: { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, fontSize: 13.5, color: c.body, background: '#fff', border: `1px solid ${c.line}`, borderRadius: radius.sm, padding: '11px 14px', marginBottom: 12 },
   emergencyWhy: { fontSize: 13, color: c.muted, margin: '0 0 8px' },
   emergencyFoot: { fontSize: 13, color: c.muted, margin: 0 },
 

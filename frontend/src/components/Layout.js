@@ -1,53 +1,108 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   Home, Calendar, FileText, CreditCard, User, LogOut,
   Users, ClipboardList, ChevronLeft, Menu, X, Pill, ShieldCheck, Sparkles,
+  Globe, History, Check,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useFeedback } from './Feedback';
+import { applyLanguage, configuredLanguages, currentLanguage } from '../services/language';
 import Logo from './Logo';
 
 // Words people actually use. "Prescriptions" and "Records" are what the
 // system calls them; "My medicines" and "My notes" are what you would say.
+// Labels are i18next keys, not English text. A language switch therefore
+// repaints the navigation and top bar immediately, on every route.
 const PATIENT_NAV = [
-  { path: '/dashboard',     icon: Home,          label: 'Home' },
+  { path: '/dashboard',     icon: Home,          label: 'ui.nav.home' },
   // "See a doctor" used to open a directory of strangers. The way in is now
   // the agent: you say what is wrong, and a doctor is brought in if needed.
-  { path: '/care',          icon: Sparkles,      label: 'Get help' },
-  { path: '/appointments',  icon: ClipboardList, label: 'My visits' },
-  { path: '/prescriptions', icon: Pill,          label: 'My medicines' },
-  { path: '/records',       icon: FileText,      label: 'My notes' },
-  { path: '/payments',      icon: CreditCard,    label: 'Payments' },
-  { path: '/profile',       icon: User,          label: 'My details' },
+  { path: '/care',          icon: Sparkles,      label: 'ui.nav.getHelp' },
+  { path: '/conversations', icon: History,       label: 'ui.nav.conversations' },
+  { path: '/appointments',  icon: ClipboardList, label: 'ui.nav.appointments' },
+  { path: '/prescriptions', icon: Pill,          label: 'ui.nav.medicines' },
+  { path: '/records',       icon: FileText,      label: 'ui.nav.notes' },
+  { path: '/payments',      icon: CreditCard,    label: 'ui.nav.payments' },
+  { path: '/profile',       icon: User,          label: 'ui.nav.profile' },
 ];
 
 const ADMIN_NAV = [
-  { path: '/dashboard', icon: Home,          label: 'Overview' },
-  { path: '/admin',     icon: ShieldCheck,   label: 'Approvals' },
-  { path: '/profile',   icon: User,          label: 'My details' },
+  { path: '/dashboard', icon: Home,          label: 'ui.nav.overview' },
+  { path: '/admin',     icon: ShieldCheck,   label: 'ui.nav.approvals' },
+  { path: '/profile',   icon: User,          label: 'ui.nav.profile' },
 ];
 
 const DOCTOR_NAV = [
-  { path: '/dashboard',    icon: Home,          label: 'Today' },
-  { path: '/appointments', icon: Calendar,      label: 'All visits' },
-  { path: '/patients',     icon: Users,         label: 'My patients' },
-  { path: '/availability', icon: ClipboardList, label: 'My hours' },
-  { path: '/profile',      icon: User,          label: 'My details' },
+  { path: '/dashboard',    icon: Home,          label: 'ui.nav.today' },
+  { path: '/appointments', icon: Calendar,      label: 'ui.nav.allVisits' },
+  { path: '/patients',     icon: Users,         label: 'ui.nav.patients' },
+  { path: '/availability', icon: ClipboardList, label: 'ui.nav.hours' },
+  { path: '/profile',      icon: User,          label: 'ui.nav.profile' },
 ];
 
+// Pages still pass plain English titles; map the common ones so the top bar
+// visibly changes too. Anything unmapped falls back to its original text.
+const TITLE_KEYS = {
+  'Home': 'ui.title.Home',
+  'My conversations': 'ui.title.My conversations',
+  'Appointments': 'ui.title.Appointments',
+  'My Appointments': 'ui.title.My Appointments',
+  'My notes': 'ui.title.My notes',
+  'Payments': 'ui.title.Payments',
+  'My details': 'ui.title.My details',
+  'Get help': 'ui.title.Get help',
+  'Overview': 'ui.title.Overview',
+  'Today': 'ui.title.Today',
+  'All visits': 'ui.title.All visits',
+  'My patients': 'ui.title.My patients',
+  'My hours': 'ui.title.My hours',
+};
+
 export default function Layout({ children, title, back }) {
-  const { user, logout } = useAuth();
+  const { t } = useTranslation();
+  const { user, logout, updateUser, API } = useAuth();
+  const { notify, confirm } = useFeedback();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
+  const langRef = useRef(null);
 
   const isDoctor = ['doctor', 'nurse', 'health_worker'].includes(user?.role);
   const isAdmin = user?.role === 'admin';
   // The admin was being shown the patient menu — "My medicines" and all.
   const nav = isAdmin ? ADMIN_NAV : isDoctor ? DOCTOR_NAV : PATIENT_NAV;
 
-  const handleLogout = () => {
-    if (window.confirm('Sign out? You can sign back in any time.')) logout();
+  useEffect(() => {
+    if (!langOpen) return undefined;
+    const onOutside = (e) => { if (langRef.current && !langRef.current.contains(e.target)) setLangOpen(false); };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [langOpen]);
+
+  const handleLogout = async () => {
+    const ok = await confirm({
+      title: t('ui.signOutTitle'),
+      message: t('ui.signOutBody'),
+      confirmLabel: t('ui.nav.signOut'),
+      cancelLabel: t('ui.stayHere'),
+    });
+    if (ok) logout();
+  };
+
+  const switchLanguage = async (code) => {
+    const lang = configuredLanguages().find((l) => l.code === code);
+    // Wait for i18next to commit the new language, then close and confirm.
+    // The useTranslation subscription repaints this Layout during the await.
+    await applyLanguage(code, { user, updateUser, API });
+    setLangOpen(false);
+    notify({
+      tone: 'success',
+      title: t('ui.languageChanged'),
+      message: t('ui.nowSpeaks', { lang: lang?.label || code }),
+    });
   };
 
   const NavItems = ({ onClick }) => (
@@ -63,7 +118,7 @@ export default function Layout({ children, title, back }) {
             onClick={() => { navigate(item.path); onClick?.(); }}
           >
             <Icon size={18} strokeWidth={active ? 2.5 : 1.8} />
-            <span style={styles.navLabel}>{item.label}</span>
+            <span style={styles.navLabel}>{t(item.label)}</span>
           </button>
         );
       })}
@@ -96,7 +151,7 @@ export default function Layout({ children, title, back }) {
         {/* Sign out — always at bottom, clearly labelled */}
         <button style={styles.signOutBtn} onClick={handleLogout}>
           <LogOut size={16} strokeWidth={1.8} />
-          <span>Sign out</span>
+          <span>{t('ui.nav.signOut')}</span>
         </button>
       </aside>
 
@@ -121,7 +176,7 @@ export default function Layout({ children, title, back }) {
             </nav>
             <button style={styles.mobileSignOut} onClick={handleLogout}>
               <LogOut size={16} />
-              Sign out
+              {t('ui.nav.signOut')}
             </button>
           </div>
         </div>
@@ -140,17 +195,43 @@ export default function Layout({ children, title, back }) {
             {back && (
               <button style={styles.backBtn} onClick={() => navigate(back === true ? -1 : back)}>
                 <ChevronLeft size={20} />
-                <span style={styles.backLabel}>Back</span>
+                <span style={styles.backLabel}>{t('ui.back')}</span>
               </button>
             )}
-            {title && <h1 style={styles.pageTitle}>{title}</h1>}
+            {title && <h1 style={styles.pageTitle}>{t(TITLE_KEYS[title] || title)}</h1>}
           </div>
 
-          {/* Sign out also in top-right on desktop for discoverability */}
+          {/* Language switcher lives next to the name so it is reachable
+              from every screen, on every device, without a settings hunt. */}
           <div style={styles.topRight}>
+            <div ref={langRef} style={styles.langWrap}>
+              <button className="press" style={styles.langBtn} onClick={() => setLangOpen((v) => !v)} title={t('ui.changeLanguage')} aria-label={t('ui.changeLanguage')}>
+                <Globe size={15} strokeWidth={2.1} />
+                <span style={styles.langCode}>{currentLanguage().toUpperCase()}</span>
+              </button>
+              {langOpen && (
+                <div style={styles.langMenu}>
+                  <div style={styles.langMenuHead}>{t('ui.chooseLanguage')}</div>
+                  {configuredLanguages().map((lang) => {
+                    const active = currentLanguage() === lang.code;
+                    return (
+                      <button
+                        key={lang.code}
+                        style={{ ...styles.langItem, ...(active ? styles.langItemActive : {}) }}
+                        onClick={() => switchLanguage(lang.code)}
+                      >
+                        <span style={{ fontSize: 16 }}>{lang.flag}</span>
+                        <span style={{ flex: 1, textAlign: 'left' }}>{lang.label}</span>
+                        {active && <Check size={15} strokeWidth={2.6} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
             <span style={styles.topUserName}>{user?.name}</span>
             <div style={styles.topAvatar}>{user?.name?.[0]?.toUpperCase()}</div>
-            <button style={styles.topSignOut} onClick={handleLogout} title="Sign out">
+            <button style={styles.topSignOut} onClick={handleLogout} title={t('ui.nav.signOut')}>
               <LogOut size={16} strokeWidth={1.8} />
             </button>
           </div>
@@ -171,14 +252,14 @@ export default function Layout({ children, title, back }) {
                 onClick={() => navigate(item.path)}
               >
                 <Icon size={21} strokeWidth={active ? 2.5 : 1.8} />
-                <span style={styles.bottomLabel}>{item.label}</span>
+                <span style={styles.bottomLabel}>{t(item.label)}</span>
               </button>
             );
           })}
           {/* Sign out in bottom nav too */}
           <button style={styles.bottomItem} onClick={handleLogout}>
             <LogOut size={21} strokeWidth={1.8} />
-            <span style={styles.bottomLabel}>Sign out</span>
+            <span style={styles.bottomLabel}>{t('ui.nav.signOut')}</span>
           </button>
         </nav>
       </div>
@@ -219,6 +300,13 @@ const styles = {
   backLabel: { fontSize: 14 },
   pageTitle: { fontSize: 16, fontWeight: 700, color: '#191d33', margin: 0 },
   topRight: { display: 'flex', alignItems: 'center', gap: 8 },
+  langWrap: { position: 'relative' },
+  langBtn: { display: 'flex', alignItems: 'center', gap: 5, padding: '7px 9px', borderRadius: 8, border: '1px solid #dfe2ee', background: '#fafbfd', color: '#4e5570', cursor: 'pointer' },
+  langCode: { fontSize: 11.5, fontWeight: 750, textTransform: 'uppercase' },
+  langMenu: { position: 'absolute', top: 44, right: 0, width: 218, maxHeight: 'min(70vh, 380px)', overflowY: 'auto', background: '#fff', border: '1px solid #dfe2ee', borderRadius: 12, boxShadow: '0 18px 46px rgba(17,20,39,0.16)', padding: 6, zIndex: 120 },
+  langMenuHead: { fontSize: 11, fontWeight: 750, color: '#9aa0bb', textTransform: 'uppercase', letterSpacing: '0.05em', padding: '8px 10px 6px' },
+  langItem: { display: 'flex', alignItems: 'center', gap: 9, width: '100%', padding: '9px 10px', borderRadius: 8, border: 'none', background: 'none', cursor: 'pointer', fontSize: 13, color: '#4e5570' },
+  langItemActive: { background: '#eef0fd', color: '#39408c', fontWeight: 700 },
   topUserName: { fontSize: 13, color: '#6e7590', fontWeight: 500, maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   topAvatar: { width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(165deg, #6b72f8, #474ddb)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13, flexShrink: 0 },
   topSignOut: { display: 'flex', alignItems: 'center', padding: '7px', borderRadius: 8, border: '1px solid #dfe2ee', background: '#fafbfd', cursor: 'pointer', color: '#6e7590', flexShrink: 0 },

@@ -19,6 +19,8 @@ export default function DoctorDashboard() {
   const [appointments, setAppointments] = useState([]);
   const [queue, setQueue] = useState([]);
   const [signals, setSignals] = useState([]);
+  const [emergencies, setEmergencies] = useState([]);
+  const [handoffs, setHandoffs] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(() => {
@@ -26,15 +28,29 @@ export default function DoctorDashboard() {
       axios.get(`${API}/doctors/me/appointments`).catch(() => ({ data: [] })),
       axios.get(`${API}/doctors/me/patients`).catch(() => ({ data: [] })),
       axios.get(`${API}/ai/signals`).catch(() => ({ data: [] })),
-    ]).then(([a, q, sg]) => {
+      axios.get(`${API}/care-requests/emergencies/pending`).catch(() => ({ data: [] })),
+      axios.get(`${API}/calls/handoffs`).catch(() => ({ data: [] })),
+    ]).then(([a, q, sg, em, ho]) => {
       setAppointments(a.data || []);
       setQueue(Array.isArray(q.data) ? q.data : []);
       setSignals(sg.data || []);
+      setEmergencies(em.data || []);
+      setHandoffs(ho.data || []);
       setLoading(false);
     });
   }, [API]);
 
   useEffect(() => { load(); }, [load]);
+
+  const acknowledge = async (id) => {
+    await axios.patch(`${API}/care-requests/${id}/emergency/ack`, {}).catch(() => {});
+    setEmergencies((prev) => prev.filter((e) => e.id !== id));
+  };
+
+  const completeHandoff = async (id) => {
+    await axios.patch(`${API}/calls/handoffs/${id}/done`, {}).catch(() => {});
+    setHandoffs((prev) => prev.filter((h) => h.id !== id));
+  };
 
   const isToday = (d) => new Date(d).toDateString() === new Date().toDateString();
 
@@ -87,6 +103,54 @@ export default function DoctorDashboard() {
               : today.length > 0 ? `${today.length} appointment${today.length === 1 ? '' : 's'} today.` : 'Nothing pressing today.'}
         </p>
       </div>
+
+      {/* ── Emergencies: unmissable, ack-required ─────────────────────── */}
+      {emergencies.length > 0 && (
+        <Card padding={20} style={{ marginBottom: 14, borderColor: tone.critical.line, background: tone.critical.wash }}>
+          <div style={st.panelHead}>
+            <h2 style={{ ...st.panelTitle, color: tone.critical.text, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <AlertTriangle size={17} /> {emergencies.length} unacknowledged emergency{emergencies.length === 1 ? '' : 's'}
+            </h2>
+          </div>
+          {emergencies.map((e) => (
+            <div key={e.id} style={st.emergencyRow}>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={st.name}>{e.patient?.name || 'Patient'}</span>
+                <span style={st.queueWhy}>{e.chiefComplaint || e.complaint}</span>
+                <span style={st.queueReason}>
+                  Call {e.emergencyNumber || '112'}{e.nearestHospital ? ` · ${e.nearestHospital}` : ''}
+                </span>
+              </span>
+              <button className="press" style={st.ackBtn} onClick={() => acknowledge(e.id)}>
+                Acknowledge
+              </button>
+            </div>
+          ))}
+        </Card>
+      )}
+
+      {/* ── Callback promises ─────────────────────────────────────────── */}
+      {handoffs.length > 0 && (
+        <Card padding={20} style={{ marginBottom: 14 }}>
+          <div style={st.panelHead}>
+            <h2 style={st.panelTitle}>Promised callbacks</h2>
+            <span style={st.offeredTag}>{handoffs.length} open</span>
+          </div>
+          {handoffs.map((h) => (
+            <div key={h.id} style={st.queueRow}>
+              <PhoneOutgoing size={15} color={c.accent} strokeWidth={2.2} />
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={st.queueName}>{h.patient?.name || 'Patient'}</span>
+                <span style={st.queueWhy}>
+                  Due {new Date(h.dueAt).toLocaleString()} · {h.patient?.phone || 'no phone'}
+                </span>
+                {h.note && <span style={st.queueReason}>{h.note}</span>}
+              </span>
+              <button className="press" style={st.queueBtn} onClick={() => completeHandoff(h.id)}>Done</button>
+            </div>
+          ))}
+        </Card>
+      )}
 
       {/* ── Headline numbers ──────────────────────────────────────────── */}
       <div style={st.kpis}>
@@ -251,6 +315,8 @@ const st = {
   queueReason: { display: 'block', fontSize: 11.5, color: c.faint, marginTop: 2, fontWeight: 600 },
   queueBtn: { display: 'flex', alignItems: 'center', gap: 3, background: '#fff', border: `1.5px solid ${c.line}`, color: c.ink, borderRadius: radius.sm, padding: '8px 12px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', flexShrink: 0 },
   signalRow: { display: 'flex', alignItems: 'center', gap: 7, fontSize: 11.5, color: c.faint, fontWeight: 600, marginTop: 12, paddingTop: 12, borderTop: `1px solid ${c.lineSoft}` },
+  emergencyRow: { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: `1px solid ${tone.critical.line}` },
+  ackBtn: { background: tone.critical.fill, color: '#fff', border: 'none', borderRadius: radius.sm, padding: '10px 16px', fontSize: 12.5, fontWeight: 750, cursor: 'pointer', flexShrink: 0 },
 
   hi: { fontSize: 25, fontWeight: 800, color: c.ink, margin: 0, letterSpacing: '-0.025em' },
   hiSub: { display: 'flex', alignItems: 'center', gap: 7, fontSize: 14, color: c.muted, margin: '5px 0 0' },

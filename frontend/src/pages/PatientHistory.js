@@ -1,4 +1,4 @@
-import { UserRound, Activity } from 'lucide-react';
+import { UserRound, Activity, ArrowLeft, ClipboardList, Droplet, Cake, TriangleAlert, Pill, FileText, ChevronUp, ChevronDown } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -33,8 +33,12 @@ export default function PatientHistory() {
   return (
     <div style={styles.page}>
       <div style={styles.header}>
-        <button style={styles.back} onClick={() => navigate(-1)}>← Back</button>
-        <h2 style={styles.title}>📋 {t('patientHistory')}</h2>
+        <button style={{ ...styles.back, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => navigate(-1)}>
+          <ArrowLeft size={15} strokeWidth={2.2} /> Back
+        </button>
+        <h2 style={{ ...styles.title, display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+          <ClipboardList size={20} strokeWidth={2} /> {t('patientHistory')}
+        </h2>
       </div>
 
       {/* Patient card */}
@@ -45,9 +49,9 @@ export default function PatientHistory() {
           <div style={styles.patientMeta}>{patient?.phone}</div>
           {profile && (
             <div style={styles.vitals}>
-              {profile.bloodType && <Chip icon="🩸" label={profile.bloodType} />}
-              {profile.gender && <Chip icon="👤" label={profile.gender} />}
-              {profile.dateOfBirth && <Chip icon="🎂" label={new Date(profile.dateOfBirth).toLocaleDateString()} />}
+              {profile.bloodType && <Chip Icon={Droplet} label={profile.bloodType} />}
+              {profile.gender && <Chip Icon={UserRound} label={profile.gender} />}
+              {profile.dateOfBirth && <Chip Icon={Cake} label={new Date(profile.dateOfBirth).toLocaleDateString()} />}
             </div>
           )}
         </div>
@@ -55,7 +59,8 @@ export default function PatientHistory() {
 
       {profile?.allergies && (
         <div style={styles.warningCard}>
-          ⚠️ <strong>Allergies:</strong> {profile.allergies}
+          <TriangleAlert size={15} strokeWidth={2} style={{ verticalAlign: '-3px', marginRight: 6 }} />
+          <strong>Allergies:</strong> {profile.allergies}
         </div>
       )}
 
@@ -83,7 +88,9 @@ export default function PatientHistory() {
                 </div>
                 <div style={styles.rightCol}>
                   <span style={{ ...styles.badge, background: c.status === 'completed' ? '#131211' : '#4a4744' }}>{c.status}</span>
-                  <span style={styles.arrow}>{expanded === c.id ? '▲' : '▼'}</span>
+                  {expanded === c.id
+                    ? <ChevronUp size={17} strokeWidth={2.2} style={styles.arrow} />
+                    : <ChevronDown size={17} strokeWidth={2.2} style={styles.arrow} />}
                 </div>
               </div>
 
@@ -95,7 +102,9 @@ export default function PatientHistory() {
 
                   {c.Prescriptions?.length > 0 && (
                     <div style={styles.rxSection}>
-                      <strong>💊 Prescriptions</strong>
+                      <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                        <Pill size={15} strokeWidth={2.2} /> Prescriptions
+                      </strong>
                       {c.Prescriptions.map((rx) => (
                         <div key={rx.id} style={styles.rxCard}>
                           {(Array.isArray(rx.medications) ? rx.medications : JSON.parse(rx.medications)).map((m, i) => (
@@ -108,7 +117,8 @@ export default function PatientHistory() {
                             style={styles.pdfBtn}
                             onClick={() => downloadPrescriptionPDF(rx, c.doctor, patient)}
                           >
-                            📄 {t('downloadPDF')}
+                            <FileText size={15} strokeWidth={2} style={{ verticalAlign: '-3px', marginRight: 5 }} />
+                            {t('downloadPDF')}
                           </button>
                         </div>
                       ))}
@@ -124,8 +134,12 @@ export default function PatientHistory() {
   );
 }
 
-function Chip({ icon, label }) {
-  return <span style={{ background: '#f7f5f3', color: '#131211', borderRadius: 20, padding: '3px 10px', fontSize: 12, fontWeight: 600 }}>{icon} {label}</span>;
+function Chip({ Icon, label }) {
+  return (
+    <span style={{ background: '#f7f5f3', color: '#131211', borderRadius: 20, padding: '4px 10px', fontSize: 12, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+      <Icon size={13} strokeWidth={2.2} /> {label}
+    </span>
+  );
 }
 
 function Detail({ label, value }) {

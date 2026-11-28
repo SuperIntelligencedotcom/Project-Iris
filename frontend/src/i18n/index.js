@@ -1,5 +1,7 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import { flow } from './flow';
+import { ui } from './ui';
 
 const resources = {
   en: {
@@ -257,7 +259,28 @@ const resources = {
       language: 'ቋንቋ',
     },
   },
+  zu: {
+    translation: {
+      appName: 'Iris',
+      tagline: 'Ukunakekelwa okuqala ngempendulo',
+      login: 'Ngena',
+      enterPhone: 'Faka inombolo yakho yocingo',
+      continue: 'Qhubeka',
+      dashboard: 'Ikhaya',
+      logout: 'Phuma',
+      back: 'Buyela',
+      language: 'Ulimi',
+    },
+  },
 };
+
+// Every journey string and every piece of visible chrome, in all seven
+// languages, so a language change repaints the whole screen — not just one
+// translated sentence buried in the page.
+Object.keys(resources).forEach((lang) => {
+  resources[lang].translation.flow = flow[lang] || flow.en;
+  resources[lang].translation.ui = ui[lang] || ui.en;
+});
 
 i18n
   .use(initReactI18next)

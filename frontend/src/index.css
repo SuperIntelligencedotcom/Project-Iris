@@ -109,6 +109,9 @@ select:focus-visible, a:focus-visible {
 /* ─── Animation ─────────────────────────────────────────────────────────────── */
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* Spinner for async buttons and row actions (Lucide icons, not text dots). */
+.spin { animation: spin 0.9s linear infinite; }
+
 @keyframes bounce {
   0%, 80%, 100% { transform: scale(0.6); opacity: 0.35; }
   40%           { transform: scale(1);   opacity: 1; }

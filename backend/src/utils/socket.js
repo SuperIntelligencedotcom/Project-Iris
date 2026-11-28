@@ -1,5 +1,6 @@
 const { Message, Consultation, User } = require('../models');
 const jwt = require('jsonwebtoken');
+const { jwtSecret } = require('../services/secret');
 
 // Held so routes can push to clients without threading `io` through every
 // handler. A queue that only updates on refresh is a queue a doctor stops
@@ -13,7 +14,7 @@ function initSocket(io) {
     const token = socket.handshake.auth?.token;
     if (!token) return next(new Error('Authentication required'));
     try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'dev_secret');
+      const decoded = jwt.verify(token, jwtSecret);
       socket.userId = decoded.id;
       socket.userRole = decoded.role;
       next();

@@ -2,8 +2,12 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const path = require('path');
-const { User, PatientProfile, Consultation, Prescription, Referral, TestResult, Payment, Appointment, Vital } = require('../models');
-const { auth, canReadPatient } = require('../middleware/auth');
+const {
+  User, PatientProfile, Consultation, Prescription, Referral, TestResult,
+  Payment, Appointment, Vital, CaregiverLink,
+} = require('../models');
+const { auth, canReadPatient, requirePatient } = require('../middleware/auth');
+const { audit } = require('../services/audit');
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -49,7 +53,7 @@ router.patch('/me', auth, async (req, res) => {
 router.patch('/me/profile', auth, async (req, res) => {
   try {
     const fields = ['dateOfBirth','gender','address','emergencyContact','emergencyPhone',
-      'bloodType','allergies','existingConditions','currentMedications',
+      'emergencyNumber', 'bloodType','allergies','existingConditions','currentMedications',
       'previousOperations','relevantHistory','insuranceProvider','insuranceNumber',
       'nearestHospital','latitude','longitude'];
 
@@ -218,6 +222,83 @@ router.get('/:patientId/full-history', auth, canReadPatient, async (req, res) =>
       attributes: { exclude: ['otp','otpExpiry'] },
     });
     res.json({ patient, consultations, testResults });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ─── Explicit caregiver / community-worker access ─────────────────────────────
+// Never inferred from a shared phone. A patient nominates a by-phone account;
+// the link is revocable and is the only way another account sees their record.
+
+router.post('/caregivers', auth, requirePatient, async (req, res) => {
+  try {
+    const phone = String(req.body.phone || '').trim();
+    if (!phone) return res.status(400).json({ error: 'Enter the caregiver phone number' });
+    const caregiver = await User.findOne({ where: { phone } });
+    if (!caregiver) return res.status(404).json({ error: 'No account with that phone number' });
+    if (caregiver.id === req.user.id) return res.status(400).json({ error: 'You are already yourself' });
+
+    const [link, created] = await CaregiverLink.findOrCreate({
+      where: { patientId: req.user.id, caregiverId: caregiver.id },
+      defaults: { status: 'active', note: String(req.body.note || '').slice(0, 120) },
+    });
+    if (!created) await link.update({ status: 'active' });
+
+    const proxyFor = Array.isArray(caregiver.proxyFor) ? [...caregiver.proxyFor] : [];
+    if (!proxyFor.includes(req.user.id)) {
+      await caregiver.update({ proxyFor: [...proxyFor, req.user.id], proxyConsent: true });
+    }
+    await audit(req.user, 'caregiver.linked', { caregiverId: caregiver.id }, { id: req.user.id, type: 'CareRequest' });
+    res.status(201).json({ link, caregiver: { id: caregiver.id, name: caregiver.name, phone: caregiver.phone } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/caregivers/mine', auth, requirePatient, async (req, res) => {
+  try {
+    const rows = await CaregiverLink.findAll({
+      where: { patientId: req.user.id, status: 'active' },
+      include: [{ model: User, as: 'caregiver', attributes: ['id', 'name', 'phone', 'role'] }],
+    });
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/caregivers/:id', auth, requirePatient, async (req, res) => {
+  try {
+    const link = await CaregiverLink.findByPk(req.params.id);
+    if (!link || link.patientId !== req.user.id) return res.status(404).json({ error: 'Not found' });
+    await link.update({ status: 'revoked' });
+    const caregiver = await User.findByPk(link.caregiverId);
+    if (caregiver) {
+      const remaining = (caregiver.proxyFor || []).filter((id) => id !== req.user.id);
+      await caregiver.update({ proxyFor: remaining, proxyConsent: remaining.length > 0 });
+    }
+    await audit(req.user, 'caregiver.revoked', { linkId: link.id }, { id: link.id, type: 'CaregiverLink' });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * A nominated helper's assigned households, read-only.
+ *
+ * The filter below is the whole permission rule: it only ever returns links
+ * where this account is the named caregiver. Role is irrelevant — a helper may
+ * be a community health worker or simply another patient on a shared phone.
+ */
+router.get('/caregivers/households', auth, async (req, res) => {
+  try {
+    const rows = await CaregiverLink.findAll({
+      where: { caregiverId: req.user.id, status: 'active' },
+      include: [{ model: User, as: 'patient', attributes: ['id', 'name', 'phone', 'language'], include: [{ model: PatientProfile, as: 'patientProfile' }] }],
+    });
+    res.json(rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

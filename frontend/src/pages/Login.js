@@ -3,7 +3,7 @@ import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { UserRound, HeartPulse, Home, Globe, ArrowLeft, Stethoscope } from 'lucide-react';
+import { UserRound, HeartPulse, Home, Globe, ArrowLeft, ArrowRight, Stethoscope, Loader2, FileText, CircleCheck } from 'lucide-react';
 import Logo from '../components/Logo';
 
 const STEPS = { PHONE: 'phone', PROFILE: 'profile' };
@@ -157,7 +157,9 @@ export default function Login() {
                               <span style={styles.demoDetail}>{a.detail || a.role}</span>
                             </span>
                             <span style={styles.demoGo}>
-                              {signingInAs === a.phone ? '…' : '→'}
+                              {signingInAs === a.phone
+                                ? <Loader2 size={17} className="spin" strokeWidth={2.2} />
+                                : <ArrowRight size={17} strokeWidth={2.2} />}
                             </span>
                           </button>
                         ))}
@@ -194,7 +196,7 @@ export default function Login() {
                 </div>
                 <p style={styles.hint}>{t('phoneHint')}</p>
                 <button style={styles.btn} type="submit" disabled={loading}>
-                  {loading ? '…' : t('continue')}
+                  {loading ? <Loader2 size={18} className="spin" /> : t('continue')}
                 </button>
               </>
             )}
@@ -205,7 +207,7 @@ export default function Login() {
         {step === STEPS.PROFILE && (
           <form onSubmit={completeProfile} style={styles.form}>
             <button type="button" style={styles.backLink} onClick={() => { setStep(STEPS.PHONE); setError(''); }}>
-              ← {t('back')}
+              <ArrowLeft size={14} strokeWidth={2.1} /> {t('back')}
             </button>
 
             <label style={styles.label}>{t('yourName')}</label>
@@ -262,10 +264,12 @@ export default function Login() {
                   onClick={() => document.getElementById('cred-upload').click()}
                 >
                   {credentialFile ? (
-                    <span style={{ color: '#2b2e87', fontWeight: 650 }}>✅ {credentialFile.name}</span>
+                    <span style={{ color: '#2b2e87', fontWeight: 650, display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                      <CircleCheck size={17} strokeWidth={2.2} /> {credentialFile.name}
+                    </span>
                   ) : (
                     <>
-                      <span style={{ fontSize: 32 }}>📄</span>
+                      <FileText size={32} strokeWidth={1.7} color="#6e7590" />
                       <span style={{ marginTop: 8, color: '#6e7590' }}>{t('tapToUpload')}</span>
                     </>
                   )}
@@ -282,7 +286,7 @@ export default function Login() {
             )}
 
             <button style={styles.btn} type="submit" disabled={loading}>
-              {loading ? '...' : t('continue')}
+              {loading ? <Loader2 size={18} className="spin" /> : t('continue')}
             </button>
           </form>
         )}

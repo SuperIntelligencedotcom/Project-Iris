@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
-import { CreditCard, CheckCircle, Clock, AlertCircle, Download, Shield } from 'lucide-react';
+import { CreditCard, CheckCircle, Clock, Download, Shield } from 'lucide-react';
 import Layout from '../../components/Layout';
 import Card, { SectionHeader, Badge, PrimaryButton } from '../../components/Card';
 import { useAuth } from '../../context/AuthContext';

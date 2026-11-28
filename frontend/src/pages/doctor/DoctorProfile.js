@@ -4,9 +4,11 @@ import { User, Award, Camera } from 'lucide-react';
 import Layout from '../../components/Layout';
 import Card, { SectionHeader, Input, Textarea, PrimaryButton } from '../../components/Card';
 import { useAuth } from '../../context/AuthContext';
+import { useFeedback } from '../../components/Feedback';
 
 export default function DoctorProfile() {
   const { user, updateUser, API } = useAuth();
+  const { notify } = useFeedback();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [photoFile, setPhotoFile] = useState(null);
@@ -59,7 +61,7 @@ export default function DoctorProfile() {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
-      alert(err.response?.data?.error || 'Save failed');
+      notify({ tone: 'error', title: 'Could not save your profile', message: err.response?.data?.error || 'Please try again in a moment.' });
     } finally {
       setSaving(false);
     }

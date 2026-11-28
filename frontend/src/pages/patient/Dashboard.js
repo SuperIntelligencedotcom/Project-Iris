@@ -175,7 +175,7 @@ export default function PatientDashboard() {
         </Card>
 
         <Card padding={20}>
-          <PanelHead title="What Iris has handled" action={() => navigate('/care')} label="New" />
+          <PanelHead title="What Iris has handled" action={() => navigate('/conversations')} label="See all" />
           {loading ? <div style={st.skel} /> : recentRequests.length === 0 ? (
             <div style={st.empty}>
               <Sparkles size={24} color={c.faint} strokeWidth={1.6} />
@@ -183,7 +183,7 @@ export default function PatientDashboard() {
               <button className="press" style={st.emptyBtn} onClick={() => navigate('/care')}>Tell Iris</button>
             </div>
           ) : recentRequests.map((r) => (
-            <div key={r.id} style={st.crRow}>
+            <button key={r.id} className="press" style={st.crRow} onClick={() => navigate('/conversations', { state: { careRequestId: r.id } })}>
               <span style={{
                 ...st.crTag,
                 background: r.resolvedByAgent ? tone.steady.wash : c.accentWash,
@@ -200,7 +200,8 @@ export default function PatientDashboard() {
                   {r.assignedDoctor?.name && ` · Dr. ${r.assignedDoctor.name.replace(/^Dr\.?\s*/i, '')}`}
                 </span>
               </span>
-            </div>
+              <ChevronRight size={14} color={c.faint} />
+            </button>
           ))}
           {awaitingDoctor.length > 0 && (
             <p style={st.waitingNote}>
@@ -311,7 +312,7 @@ const st = {
 
   offersWrap: { marginBottom: 14 },
 
-  crRow: { display: 'flex', alignItems: 'center', gap: 11, padding: '10px 0', borderBottom: `1px solid ${c.lineSoft}` },
+  crRow: { display: 'flex', alignItems: 'center', gap: 11, width: '100%', padding: '10px 2px', border: 'none', borderBottom: `1px solid ${c.lineSoft}`, background: 'none', cursor: 'pointer', textAlign: 'left', color: c.body },
   crTag: { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5, fontWeight: 750, border: '1px solid', borderRadius: radius.pill, padding: '3px 9px', whiteSpace: 'nowrap', flexShrink: 0 },
   crText: { display: 'block', fontSize: 13.5, color: c.ink, fontWeight: 650, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   crWhen: { display: 'block', fontSize: 11.5, color: c.faint, marginTop: 1 },
