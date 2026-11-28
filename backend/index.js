@@ -35,7 +35,7 @@ initSocket(io);
 
 const PORT = process.env.PORT || 5001;
 
-sequelize.sync({ alter: true })
+sequelize.sync({ alter: false })
   .then(() => {
     server.listen(PORT, () => {
       console.log(`\n🏥 Telemedicine backend on port ${PORT}`);
