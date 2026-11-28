@@ -83,22 +83,20 @@ Both ring, connect, run a real conversation, then show the end-of-call screen.
 Enter the phone number and tap **Continue**, no code needed. Every account
 has history behind it. `node seed.js` prints this list with live counts.
 
-### Patients
+### **Patients**
 
-
-| Name | Phone | What their account shows |
-
-|---|---|---|
-| James Mwangi | `+254712000001` | Deepest history, hypertension + Type 2 diabetes, repeat prescriptions, HbA1c and lipid results, bills. **Has a call offer waiting**, and a case Iris escalated |
-| Ngozi Obi | `+234812000002` | **Has already declined one call**, so the automatic re-proposal is visible. Asthma losing control, cardiology referral, ECG report |
-| Amara Diallo | `+224622000003` | French. Disc herniation with sciatica, physiotherapy referral, MRI report |
-| Kebede Alemu | `+251912000004` | Amharic. Acute tonsillitis, short, recent episode with a throat swab result |
-| Grace Achieng | `+254733000005` | Swahili. Antenatal care at 26 weeks, growth scan, glucose tolerance test, danger-sign counselling |
-| Tunde Bakare | `+234805000006` | Yorùbá. Psoriasis managed by photo review, hospital referral |
-| Sibongile Dube | `+27815000007` | Anxiety + migraine, GAD-7 scores, mental-health notes |
-| Moussa Traoré | `+22376000008` | French. COPD, spirometry, chest X-ray, rescue pack, rehab referral |
-| Hawa Sesay | `+23276000009` | A child's account held by her mother. **Top of every doctor's queue**, a four-year-old with fever and a new rash, during a measles resurgence |
-| Chipo Banda | `+260977000010` | Hypothyroidism, dose adjusted on a blood result |
+| Name           | Phone           | What their account shows                                                                                                                                                        |
+| -------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| James Mwangi   | `+254712000001` | Extensive medical history: hypertension, Type 2 diabetes, repeat prescriptions, HbA1c and lipid results, and bills. **A call offer is waiting**, and Iris has escalated a case. |
+| Ngozi Obi      | `+234812000002` | **Has already declined a call**, so the automatic re-proposal is visible. Asthma is becoming less controlled. Cardiology referral and ECG report.                               |
+| Amara Diallo   | `+224622000003` | Speaks French. Disc herniation with sciatica, physiotherapy referral, and MRI report.                                                                                           |
+| Kebede Alemu   | `+251912000004` | Speaks Amharic. Recent, short episode of acute tonsillitis with a throat swab result.                                                                                           |
+| Grace Achieng  | `+254733000005` | Speaks Swahili. Antenatal care at 26 weeks, growth scan, glucose tolerance test, and danger-sign counselling.                                                                   |
+| Tunde Bakare   | `+234805000006` | Speaks Yorùbá. Psoriasis managed through photo reviews, with a hospital referral.                                                                                               |
+| Sibongile Dube | `+27815000007`  | Anxiety and migraine, GAD-7 scores, and mental-health notes.                                                                                                                    |
+| Moussa Traoré  | `+22376000008`  | Speaks French. COPD, spirometry, chest X-ray, rescue pack, and pulmonary rehabilitation referral.                                                                               |
+| Hawa Sesay     | `+23276000009`  | A child's account managed by her mother. **Highest priority in every doctor's queue.** Four-year-old with fever and a new rash during a measles resurgence.                     |
+| Chipo Banda    | `+260977000010` | Hypothyroidism, with medication dosage adjusted following a blood test.                                                                                                         |
 
 ### Doctors and staff
 
