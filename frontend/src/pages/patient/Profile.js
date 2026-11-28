@@ -167,11 +167,11 @@ export default function PatientProfile() {
 
 const s = {
   tabs: { display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' },
-  tab: { display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 8, border: '1.5px solid #e4e4e4', background: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500, color: '#6b6b6b', transition: 'all 0.15s' },
-  tabActive: { background: '#111111', color: '#fff', border: '1.5px solid #111111' },
+  tab: { display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 8, border: '1.5px solid #e2deda', background: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500, color: '#6b6763', transition: 'all 0.15s' },
+  tabActive: { background: '#131211', color: '#fff', border: '1.5px solid #131211' },
   grid2: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' },
-  label: { display: 'block', fontSize: 13, fontWeight: 600, color: '#2e2e2e', marginBottom: 6 },
-  select: { width: '100%', padding: '10px 12px', borderRadius: 8, border: '1.5px solid #e4e4e4', fontSize: 14, outline: 'none', background: '#fff', boxSizing: 'border-box' },
+  label: { display: 'block', fontSize: 13, fontWeight: 600, color: '#2e2c2a', marginBottom: 6 },
+  select: { width: '100%', padding: '10px 12px', borderRadius: 8, border: '1.5px solid #e2deda', fontSize: 14, outline: 'none', background: '#fff', boxSizing: 'border-box' },
   radioGroup: { display: 'flex', gap: 16, flexWrap: 'wrap' },
-  radioLabel: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, cursor: 'pointer', color: '#2e2e2e' },
+  radioLabel: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, cursor: 'pointer', color: '#2e2c2a' },
 };

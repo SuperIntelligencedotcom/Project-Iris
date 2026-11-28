@@ -1,18 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Calendar, Clock, Video, Phone, MessageSquare, AlertTriangle, ChevronRight, ChevronLeft, Search } from 'lucide-react';
+import { Video, Phone, MessageSquare, ChevronLeft, Check, Sparkles, X } from 'lucide-react';
 import Layout from '../../components/Layout';
-import Card, { SectionHeader, PrimaryButton, Input, Textarea } from '../../components/Card';
+import Card, { PrimaryButton, Textarea } from '../../components/Card';
 import AITriage from '../../components/AITriage';
 import { useAuth } from '../../context/AuthContext';
+import { c, grad, shadow, radius } from '../../theme';
 
-const STEPS = [
-  { id: 'triage',  label: 'Symptom Check' },
-  { id: 'details', label: 'Details' },
-  { id: 'doctor',  label: 'Doctor' },
-  { id: 'time',    label: 'Time' },
-  { id: 'confirm', label: 'Confirm' },
+/**
+ * Booking, in three steps.
+ *
+ * It used to be five, and the first was a compulsory chatbot — you could not
+ * reach a doctor without answering it. The questions are useful, so they are
+ * still here, but as an offer rather than a toll gate.
+ */
+const STEPS = ['What you need', 'Doctor & time', 'Check'];
+
+const TYPES = [
+  { value: 'video', label: 'Video call', hint: 'See each other',     Icon: Video },
+  { value: 'voice', label: 'Phone call', hint: 'Works on low signal', Icon: Phone },
+  { value: 'text',  label: 'Messages',   hint: 'Type back and forth', Icon: MessageSquare },
 ];
 
 export default function BookConsultation() {
@@ -20,10 +28,12 @@ export default function BookConsultation() {
   const navigate = useNavigate();
 
   const [step, setStep] = useState(0);
-  const [triageData, setTriageData] = useState(null);
   const [reason, setReason] = useState('');
   const [symptoms, setSymptoms] = useState('');
   const [consultType, setConsultType] = useState('video');
+  const [triageData, setTriageData] = useState(null);
+  const [showTriage, setShowTriage] = useState(false);
+
   const [doctors, setDoctors] = useState([]);
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [date, setDate] = useState('');
@@ -47,24 +57,27 @@ export default function BookConsultation() {
       .finally(() => setLoadingSlots(false));
   }, [selectedDoctor, date, API]);
 
-  // Called when AI triage finishes
+  // Picking a doctor defaults the date to today, so slots appear immediately
+  // instead of waiting behind an empty date field.
+  const chooseDoctor = (d) => {
+    setSelectedDoctor(d);
+    if (!date) setDate(new Date().toISOString().slice(0, 10));
+  };
+
   const onTriageComplete = (data) => {
     setTriageData(data);
-    setSymptoms(data.symptoms || '');
-    setReason(data.chiefComplaint || '');
-    if (data.triageLevel === 'emergency') return; // AITriage already shows emergency screen
-    setStep(1);
+    if (data.symptoms) setSymptoms(data.symptoms);
+    if (data.chiefComplaint) setReason(data.chiefComplaint);
+    setShowTriage(false);
   };
 
   const book = async () => {
-    if (!selectedDoctor || !date || !selectedSlot) return setError('Please choose a doctor, date, and time.');
     setBooking(true);
     setError('');
     try {
-      const scheduledAt = new Date(`${date}T${selectedSlot}:00`).toISOString();
       await axios.post(`${API}/appointments`, {
         doctorId: selectedDoctor.id,
-        scheduledAt,
+        scheduledAt: new Date(`${date}T${selectedSlot}:00`).toISOString(),
         consultationType: consultType,
         reason,
         symptoms,
@@ -72,295 +85,267 @@ export default function BookConsultation() {
       });
       navigate('/appointments');
     } catch (err) {
-      setError(err.response?.data?.error || 'Booking failed. Please try again.');
-    } finally {
+      setError(err.response?.data?.error || 'That did not go through. Please try again.');
       setBooking(false);
     }
   };
 
-  // Min date = today
-  const today = new Date().toISOString().slice(0, 10);
+  // The symptom helper takes over the screen while it runs
+  if (showTriage) {
+    return (
+      <Layout title="A few questions" back="/book">
+        <Card>
+          <button className="press" style={s.closeTriage} onClick={() => setShowTriage(false)}>
+            <X size={16} /> Skip this
+          </button>
+          <AITriage onComplete={onTriageComplete} />
+        </Card>
+      </Layout>
+    );
+  }
+
+  const canContinue = [reason.trim().length > 0, !!selectedSlot, true][step];
 
   return (
-    <Layout title="Book Consultation" back="/dashboard">
-      {/* Progress stepper */}
-      <div style={s.stepper}>
-        {STEPS.map((st, i) => (
-          <div key={st.id} style={s.stepWrap}>
-            <div style={{ ...s.stepDot, ...(step >= i ? s.stepDotActive : {}), ...(step === i ? s.stepDotCurrent : {}) }}>
-              {step > i ? '✓' : i + 1}
-            </div>
-            <span style={{ ...s.stepLabel, ...(step === i ? s.stepLabelActive : {}) }}>{st.label}</span>
-            {i < STEPS.length - 1 && <div style={{ ...s.stepLine, ...(step > i ? s.stepLineActive : {}) }} />}
+    <Layout title="See a doctor" back="/dashboard">
+      {/* Three dots, not a five-stage stepper with labels */}
+      <div style={s.progress}>
+        {STEPS.map((label, i) => (
+          <div key={label} style={s.progressItem}>
+            <span style={{ ...s.bar, ...(i <= step ? s.barDone : {}) }} />
+            <span style={{ ...s.barLabel, ...(i === step ? s.barLabelNow : {}) }}>{label}</span>
           </div>
         ))}
       </div>
 
-      {error && (
-        <div style={s.errorBox}>
-          <AlertTriangle size={16} /> {error}
-        </div>
-      )}
+      {error && <div style={s.error}>{error}</div>}
 
-      {/* ── Step 0: AI Triage ────────────────────────────────────────────── */}
+      {/* ── 1. What you need ──────────────────────────────────────────── */}
       {step === 0 && (
-        <Card>
-          <AITriage onComplete={onTriageComplete} />
-        </Card>
-      )}
+        <Card padding={24}>
+          <h2 style={s.q}>What do you need to see a doctor about?</h2>
+          <p style={s.qSub}>A sentence is enough. The doctor reads this before your call.</p>
 
-      {/* ── Step 1: Details ──────────────────────────────────────────────── */}
-      {step === 1 && (
-        <Card>
-          <SectionHeader title="Consultation Details" icon={Calendar} />
-
-          {triageData?.triageLevel === 'urgent' && (
-            <div style={s.urgentBanner}>
-              <AlertTriangle size={16} /> Your symptoms suggest you need prompt attention. We will mark this as priority.
-            </div>
-          )}
-
-          <Input
-            label="Main reason for visit"
+          <Textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. Persistent headache for 3 days"
-            required
-          />
-          <Textarea
-            label="Symptom description"
-            value={symptoms}
-            onChange={(e) => setSymptoms(e.target.value)}
-            placeholder="Describe your symptoms in your own words"
-            rows={3}
+            placeholder="e.g. I have had a headache for three days and feel dizzy when I stand up"
+            rows={4}
           />
 
-          <div style={{ marginBottom: 20 }}>
-            <div style={s.fieldLabel}>Consultation type</div>
-            <div style={s.typeRow}>
-              {[
-                { value: 'video',  label: 'Video call',  icon: Video },
-                { value: 'voice',  label: 'Voice call',  icon: Phone },
-                { value: 'text',   label: 'Text / Chat', icon: MessageSquare },
-              ].map(({ value, label, icon: Icon }) => (
-                <button
-                  key={value}
-                  style={{ ...s.typeBtn, ...(consultType === value ? s.typeBtnActive : {}) }}
-                  onClick={() => setConsultType(value)}
-                >
-                  <Icon size={18} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <button className="press" style={s.helper} onClick={() => setShowTriage(true)}>
+            <Sparkles size={16} />
+            <span>
+              <strong>Not sure how to describe it?</strong>
+              <span style={s.helperSub}>Answer a few questions and we will write it for you</span>
+            </span>
+          </button>
 
-          <div style={s.navRow}>
-            <PrimaryButton variant="secondary" onClick={() => setStep(0)}>
-              <ChevronLeft size={16} /> Back
-            </PrimaryButton>
-            <PrimaryButton onClick={() => setStep(2)} disabled={!reason.trim()}>
-              Next <ChevronRight size={16} />
-            </PrimaryButton>
-          </div>
-        </Card>
-      )}
-
-      {/* ── Step 2: Choose doctor ────────────────────────────────────────── */}
-      {step === 2 && (
-        <Card>
-          <SectionHeader title="Choose a Doctor" icon={Search} />
-
-          {doctors.length === 0 ? (
-            <div style={s.emptyDoctors}>
-              <div style={s.emptyIcon}><Search size={28} color="#9a9a9a" /></div>
-              <p>No verified doctors available right now.</p>
-              <p style={{ fontSize: 13 }}>Please check back shortly.</p>
-            </div>
-          ) : (
-            <div style={s.doctorList}>
-              {doctors.map((d) => (
-                <div
-                  key={d.id}
-                  style={{ ...s.doctorCard, ...(selectedDoctor?.id === d.id ? s.doctorCardSelected : {}) }}
-                  onClick={() => setSelectedDoctor(d)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => e.key === 'Enter' && setSelectedDoctor(d)}
-                >
-                  <div style={s.doctorAvatar}>{d.name[0].toUpperCase()}</div>
-                  <div style={s.doctorInfo}>
-                    <div style={s.doctorName}>Dr. {d.name}</div>
-                    <div style={s.doctorSpec}>{d.doctorProfile?.specialization || 'General Practice'}</div>
-                    <div style={s.doctorMeta}>
-                      {d.doctorProfile?.consultationFee > 0
-                        ? `${d.doctorProfile.currency || 'USD'} ${d.doctorProfile.consultationFee} per session`
-                        : 'Free consultation'}
-                      {d.isOnline && <span style={s.onlinePill}>Online now</span>}
-                    </div>
-                    {d.doctorProfile?.experience && (
-                      <div style={s.doctorExp}>{d.doctorProfile.experience} years experience</div>
-                    )}
-                  </div>
-                  <div style={s.doctorCheck}>
-                    {selectedDoctor?.id === d.id && (
-                      <div style={s.checkCircle}>✓</div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div style={s.navRow}>
-            <PrimaryButton variant="secondary" onClick={() => setStep(1)}>
-              <ChevronLeft size={16} /> Back
-            </PrimaryButton>
-            <PrimaryButton onClick={() => setStep(3)} disabled={!selectedDoctor}>
-              Next <ChevronRight size={16} />
-            </PrimaryButton>
-          </div>
-        </Card>
-      )}
-
-      {/* ── Step 3: Date + time slot ─────────────────────────────────────── */}
-      {step === 3 && (
-        <Card>
-          <SectionHeader title="Choose Date & Time" icon={Clock} />
-
-          <Input
-            label="Select a date"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            hint="Only dates with available slots can be booked"
-          />
-
-          {date && (
-            <div style={{ marginBottom: 20 }}>
-              <div style={s.fieldLabel}>Available time slots</div>
-              {loadingSlots ? (
-                <div style={s.slotsLoading}>Checking availability...</div>
-              ) : slots.length === 0 ? (
-                <div style={s.noSlots}>
-                  <Clock size={20} color="#9a9a9a" />
-                  <span>No slots available on this date. Try another day.</span>
-                </div>
-              ) : (
-                <div style={s.slotGrid}>
-                  {slots.map((slot) => (
-                    <button
-                      key={slot}
-                      style={{ ...s.slotBtn, ...(selectedSlot === slot ? s.slotBtnActive : {}) }}
-                      onClick={() => setSelectedSlot(slot)}
-                    >
-                      {slot}
-                    </button>
-                  ))}
-                </div>
+          {triageData && (
+            <div style={s.triageNote}>
+              <Check size={15} /> Your answers have been added.
+              {triageData.triageLevel && triageData.triageLevel !== 'routine' && (
+                <strong style={{ marginLeft: 4 }}>Marked as {triageData.triageLevel}.</strong>
               )}
             </div>
           )}
 
-          <div style={s.navRow}>
-            <PrimaryButton variant="secondary" onClick={() => setStep(2)}>
-              <ChevronLeft size={16} /> Back
-            </PrimaryButton>
-            <PrimaryButton onClick={() => setStep(4)} disabled={!selectedSlot}>
-              Next <ChevronRight size={16} />
-            </PrimaryButton>
+          <h3 style={s.q2}>How would you like to talk?</h3>
+          <div style={s.types}>
+            {TYPES.map(({ value, label, hint, Icon }) => {
+              const on = consultType === value;
+              return (
+                <button
+                  key={value}
+                  className="press"
+                  style={{ ...s.type, ...(on ? s.typeOn : {}) }}
+                  onClick={() => setConsultType(value)}
+                >
+                  <Icon size={20} strokeWidth={1.9} color={on ? '#fff' : c.ink} />
+                  <span style={{ ...s.typeLabel, color: on ? '#fff' : c.ink }}>{label}</span>
+                  <span style={{ ...s.typeHint, color: on ? 'rgba(255,255,255,0.65)' : c.muted }}>{hint}</span>
+                </button>
+              );
+            })}
           </div>
         </Card>
       )}
 
-      {/* ── Step 4: Confirm ──────────────────────────────────────────────── */}
-      {step === 4 && (
-        <Card>
-          <SectionHeader title="Confirm Your Booking" icon={Calendar} />
+      {/* ── 2. Doctor & time, on one screen ───────────────────────────── */}
+      {step === 1 && (
+        <Card padding={24}>
+          <h2 style={s.q}>Who would you like to see?</h2>
+          <p style={s.qSub}>Pick a doctor, then pick a time.</p>
+
+          {doctors.length === 0 ? (
+            <p style={s.empty}>No doctors are available right now. Please try again shortly.</p>
+          ) : doctors.map((d) => {
+            const on = selectedDoctor?.id === d.id;
+            const fee = d.doctorProfile?.consultationFee;
+            return (
+              <div key={d.id}>
+                <button className="press" style={{ ...s.doc, ...(on ? s.docOn : {}) }} onClick={() => chooseDoctor(d)}>
+                  <span style={s.docAvatar}>{d.name[0].toUpperCase()}</span>
+                  <span style={{ textAlign: 'left', flex: 1, minWidth: 0 }}>
+                    <span style={s.docName}>Dr. {d.name.replace(/^Dr\.?\s*/i, '')}</span>
+                    <span style={s.docSpec}>{d.doctorProfile?.specialization || 'General practice'}</span>
+                    <span style={s.docFee}>
+                      {fee > 0 ? `${d.doctorProfile.currency || 'USD'} ${fee} a visit` : 'Free'}
+                      {d.isOnline && ' · Online now'}
+                    </span>
+                  </span>
+                  {on && <span style={s.docTick}><Check size={14} color="#fff" strokeWidth={3} /></span>}
+                </button>
+
+                {/* Times open underneath the doctor you picked */}
+                {on && (
+                  <div style={s.timeBox}>
+                    <label style={s.timeLabel}>Day</label>
+                    <input
+                      type="date"
+                      value={date}
+                      min={new Date().toISOString().slice(0, 10)}
+                      onChange={(e) => setDate(e.target.value)}
+                      style={s.dateInput}
+                    />
+
+                    <label style={s.timeLabel}>Time</label>
+                    {loadingSlots ? (
+                      <p style={s.quiet}>Looking for free times…</p>
+                    ) : slots.length === 0 ? (
+                      <p style={s.quiet}>Nothing free that day. Try another.</p>
+                    ) : (
+                      <div style={s.slots}>
+                        {slots.map((slot) => (
+                          <button
+                            key={slot}
+                            className="press"
+                            style={{ ...s.slot, ...(selectedSlot === slot ? s.slotOn : {}) }}
+                            onClick={() => setSelectedSlot(slot)}
+                          >
+                            {slot}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </Card>
+      )}
+
+      {/* ── 3. Check ──────────────────────────────────────────────────── */}
+      {step === 2 && (
+        <Card padding={24}>
+          <h2 style={s.q}>Does this look right?</h2>
+          <p style={s.qSub}>Nothing is booked until you tap the button below.</p>
 
           <div style={s.summary}>
-            <ConfirmRow label="Doctor" value={`Dr. ${selectedDoctor?.name}`} />
-            <ConfirmRow label="Specialisation" value={selectedDoctor?.doctorProfile?.specialization || 'General Practice'} />
-            <ConfirmRow label="Date" value={new Date(date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} />
-            <ConfirmRow label="Time" value={selectedSlot} />
-            <ConfirmRow label="Type" value={{ video: 'Video call', voice: 'Voice call', text: 'Text / Chat' }[consultType]} />
-            <ConfirmRow label="Reason" value={reason} />
-            {triageData?.triageLevel !== 'routine' && (
-              <ConfirmRow label="Priority" value={triageData.triageLevel.charAt(0).toUpperCase() + triageData.triageLevel.slice(1)} highlight />
-            )}
-            {selectedDoctor?.doctorProfile?.consultationFee > 0 && (
-              <ConfirmRow label="Fee" value={`${selectedDoctor.doctorProfile.currency || 'USD'} ${selectedDoctor.doctorProfile.consultationFee}`} />
-            )}
-          </div>
-
-          {triageData?.summary && (
-            <div style={s.triageSummaryBox}>
-              <div style={s.triageSummaryLabel}>AI assessment summary (sent to your doctor)</div>
-              <p style={s.triageSummaryText}>{triageData.summary}</p>
-            </div>
-          )}
-
-          <div style={s.navRow}>
-            <PrimaryButton variant="secondary" onClick={() => setStep(3)}>
-              <ChevronLeft size={16} /> Back
-            </PrimaryButton>
-            <PrimaryButton onClick={book} disabled={booking} size="lg">
-              {booking ? 'Booking...' : 'Confirm Booking'}
-            </PrimaryButton>
+            <Row label="Doctor" value={`Dr. ${selectedDoctor?.name?.replace(/^Dr\.?\s*/i, '')}`} />
+            <Row label="When" value={`${new Date(date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} at ${selectedSlot}`} />
+            <Row label="How" value={TYPES.find((x) => x.value === consultType)?.label} />
+            <Row label="Cost" value={selectedDoctor?.doctorProfile?.consultationFee > 0
+              ? `${selectedDoctor.doctorProfile.currency || 'USD'} ${selectedDoctor.doctorProfile.consultationFee}`
+              : 'Free'} />
+            <Row label="Reason" value={reason} wrap />
           </div>
         </Card>
+      )}
+
+      {/* ── One row of navigation, always in the same place ───────────── */}
+      <div style={s.nav}>
+        {step > 0 && (
+          <button className="press" style={s.back} onClick={() => setStep(step - 1)}>
+            <ChevronLeft size={18} /> Back
+          </button>
+        )}
+        {step < 2 ? (
+          <button
+            className="press"
+            style={{ ...s.next, opacity: canContinue ? 1 : 0.4, cursor: canContinue ? 'pointer' : 'not-allowed' }}
+            disabled={!canContinue}
+            onClick={() => setStep(step + 1)}
+          >
+            Continue
+          </button>
+        ) : (
+          <button className="press" style={s.next} disabled={booking} onClick={book}>
+            {booking ? 'Booking…' : 'Book this appointment'}
+          </button>
+        )}
+      </div>
+
+      {step === 0 && !canContinue && (
+        <p style={s.navHint}>Write a sentence above to continue.</p>
+      )}
+      {step === 1 && !canContinue && (
+        <p style={s.navHint}>Pick a doctor and a time to continue.</p>
       )}
     </Layout>
   );
 }
 
-function ConfirmRow({ label, value, highlight }) {
+function Row({ label, value, wrap }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '11px 0', borderBottom: '1px solid #f2f2f2', gap: 12 }}>
-      <span style={{ fontSize: 13, color: '#6b6b6b', flexShrink: 0 }}>{label}</span>
-      <span style={{ fontSize: 14, fontWeight: 600, color: highlight ? '#111111' : '#1c1c1c', textAlign: 'right' }}>{value}</span>
+    <div style={s.row}>
+      <span style={s.rowLabel}>{label}</span>
+      <span style={{ ...s.rowValue, ...(wrap ? { whiteSpace: 'normal', textAlign: 'left' } : {}) }}>{value || '—'}</span>
     </div>
   );
 }
 
 const s = {
-  stepper: { display: 'flex', alignItems: 'center', marginBottom: 24, overflowX: 'auto', paddingBottom: 4 },
-  stepWrap: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, position: 'relative', flex: 1, minWidth: 60 },
-  stepDot: { width: 30, height: 30, borderRadius: '50%', background: '#e4e4e4', color: '#9a9a9a', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12, zIndex: 1, flexShrink: 0 },
-  stepDotActive: { background: '#111111', color: '#fff' },
-  stepDotCurrent: { background: '#111111', color: '#fff', boxShadow: '0 0 0 4px rgba(0,0,0,0.15)' },
-  stepLabel: { fontSize: 10, color: '#9a9a9a', textAlign: 'center', fontWeight: 500 },
-  stepLabelActive: { color: '#111111', fontWeight: 700 },
-  stepLine: { position: 'absolute', top: 15, left: '55%', right: '-45%', height: 2, background: '#e4e4e4', zIndex: 0 },
-  stepLineActive: { background: '#111111' },
-  errorBox: { background: '#eaeaea', color: '#111111', borderRadius: 10, padding: '12px 16px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 },
-  urgentBanner: { background: '#f2f2f2', border: '1px solid #c9c9c9', borderRadius: 10, padding: '12px 14px', marginBottom: 16, fontSize: 14, display: 'flex', alignItems: 'center', gap: 8, color: '#1c1c1c' },
-  fieldLabel: { fontSize: 13, fontWeight: 600, color: '#2e2e2e', marginBottom: 10 },
-  typeRow: { display: 'flex', gap: 10, flexWrap: 'wrap' },
-  typeBtn: { flex: 1, minWidth: 100, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '14px 10px', borderRadius: 10, border: '1.5px solid #e4e4e4', background: '#fafafa', cursor: 'pointer', fontSize: 13, fontWeight: 500, color: '#4a4a4a', transition: 'all 0.15s' },
-  typeBtnActive: { border: '1.5px solid #111111', background: '#f5f5f5', color: '#111111', fontWeight: 700 },
-  emptyDoctors: { textAlign: 'center', color: '#9a9a9a', padding: '32px 0' },
-  emptyIcon: { marginBottom: 12 },
-  doctorList: { display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 20 },
-  doctorCard: { display: 'flex', alignItems: 'center', gap: 14, padding: '14px', border: '1.5px solid #e4e4e4', borderRadius: 12, cursor: 'pointer', background: '#fafafa', transition: 'all 0.15s' },
-  doctorCardSelected: { border: '1.5px solid #111111', background: '#f5f5f5' },
-  doctorAvatar: { width: 46, height: 46, borderRadius: '50%', background: '#111111', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 18, flexShrink: 0 },
-  doctorInfo: { flex: 1 },
-  doctorName: { fontWeight: 700, color: '#1c1c1c', fontSize: 15 },
-  doctorSpec: { color: '#6b6b6b', fontSize: 13, marginTop: 2 },
-  doctorMeta: { fontSize: 12, color: '#9a9a9a', marginTop: 3, display: 'flex', alignItems: 'center', gap: 8 },
-  doctorExp: { fontSize: 12, color: '#9a9a9a' },
-  onlinePill: { background: '#eaeaea', color: '#111111', borderRadius: 20, padding: '2px 8px', fontSize: 11, fontWeight: 600 },
-  doctorCheck: { flexShrink: 0 },
-  checkCircle: { width: 24, height: 24, borderRadius: '50%', background: '#111111', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700 },
-  slotsLoading: { color: '#9a9a9a', padding: '16px 0', fontSize: 14 },
-  noSlots: { display: 'flex', alignItems: 'center', gap: 8, color: '#9a9a9a', fontSize: 14, padding: '12px 0' },
-  slotGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))', gap: 8, marginBottom: 4 },
-  slotBtn: { padding: '10px 4px', borderRadius: 8, border: '1.5px solid #e4e4e4', background: '#fafafa', cursor: 'pointer', fontSize: 13, fontWeight: 600, color: '#2e2e2e', textAlign: 'center', transition: 'all 0.12s' },
-  slotBtnActive: { background: '#111111', color: '#fff', border: '1.5px solid #111111' },
-  summary: { background: '#fafafa', borderRadius: 10, padding: '4px 16px', marginBottom: 16 },
-  triageSummaryBox: { background: '#f5f5f5', border: '1px solid #e4e4e4', borderRadius: 10, padding: '14px 16px', marginBottom: 20 },
-  triageSummaryLabel: { fontSize: 11, fontWeight: 700, color: '#2e2e2e', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 },
-  triageSummaryText: { fontSize: 13, color: '#1c1c1c', lineHeight: 1.6, margin: 0 },
-  navRow: { display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 8 },
+  progress: { display: 'flex', gap: 8, marginBottom: 18 },
+  progressItem: { flex: 1 },
+  bar: { display: 'block', height: 4, borderRadius: 99, background: c.line },
+  barDone: { background: c.ink },
+  barLabel: { display: 'block', fontSize: 11, color: c.faint, marginTop: 7, fontWeight: 600 },
+  barLabelNow: { color: c.ink, fontWeight: 700 },
+
+  error: { background: '#fff', border: `1.5px solid ${c.ink}`, color: c.ink, borderRadius: radius.sm, padding: '12px 14px', fontSize: 14, marginBottom: 14, fontWeight: 500 },
+
+  q: { fontSize: 20, fontWeight: 750, color: c.ink, margin: '0 0 5px', letterSpacing: '-0.015em', lineHeight: 1.3 },
+  qSub: { fontSize: 14, color: c.muted, margin: '0 0 18px', lineHeight: 1.55 },
+  q2: { fontSize: 16, fontWeight: 700, color: c.ink, margin: '26px 0 12px' },
+
+  helper: { display: 'flex', alignItems: 'flex-start', gap: 11, width: '100%', background: c.canvasAlt, border: `1px solid ${c.line}`, borderRadius: radius.md, padding: '14px 16px', cursor: 'pointer', textAlign: 'left', marginTop: 2 },
+  helperSub: { display: 'block', fontSize: 13, color: c.muted, marginTop: 3, fontWeight: 400 },
+  triageNote: { display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, color: c.body, background: c.canvasAlt, borderRadius: radius.sm, padding: '11px 14px', marginTop: 10 },
+
+  types: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 },
+  type: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, background: '#fff', border: `1.5px solid ${c.line}`, borderRadius: radius.md, padding: '18px 10px', cursor: 'pointer' },
+  typeOn: { background: grad.inkDown, borderColor: '#000' },
+  typeLabel: { fontSize: 14, fontWeight: 700 },
+  typeHint: { fontSize: 11, textAlign: 'center', lineHeight: 1.35 },
+
+  empty: { color: c.muted, fontSize: 14, textAlign: 'center', padding: '26px 0' },
+  doc: { display: 'flex', alignItems: 'center', gap: 13, width: '100%', background: '#fff', border: `1.5px solid ${c.line}`, borderRadius: radius.md, padding: '14px 16px', cursor: 'pointer', marginBottom: 10 },
+  docOn: { borderColor: c.ink, borderWidth: 2, marginBottom: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+  docAvatar: { width: 42, height: 42, borderRadius: '50%', background: 'linear-gradient(145deg, #3a3734, #0b0a0a)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 16, flexShrink: 0 },
+  docName: { display: 'block', fontSize: 15, fontWeight: 700, color: c.ink },
+  docSpec: { display: 'block', fontSize: 13, color: c.muted, marginTop: 2 },
+  docFee: { display: 'block', fontSize: 12, color: c.faint, marginTop: 3 },
+  docTick: { width: 24, height: 24, borderRadius: '50%', background: c.ink, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+
+  timeBox: { border: `2px solid ${c.ink}`, borderTop: 'none', borderBottomLeftRadius: radius.md, borderBottomRightRadius: radius.md, padding: '4px 16px 18px', marginBottom: 10 },
+  timeLabel: { display: 'block', fontSize: 12, fontWeight: 700, color: c.faint, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '14px 0 7px' },
+  dateInput: { width: '100%', padding: '12px 14px', borderRadius: radius.sm, border: `1.5px solid ${c.line}`, fontSize: 15, outline: 'none', background: '#fff', color: c.body, boxSizing: 'border-box' },
+  quiet: { fontSize: 14, color: c.muted, margin: '2px 0 0' },
+  slots: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(84px, 1fr))', gap: 8 },
+  slot: { background: '#fff', border: `1.5px solid ${c.line}`, borderRadius: radius.sm, padding: '12px 6px', fontSize: 14, fontWeight: 650, color: c.ink, cursor: 'pointer', fontVariantNumeric: 'tabular-nums' },
+  slotOn: { background: c.ink, color: '#fff', borderColor: c.ink },
+
+  summary: { border: `1px solid ${c.line}`, borderRadius: radius.md, overflow: 'hidden' },
+  row: { display: 'flex', justifyContent: 'space-between', gap: 18, padding: '14px 16px', borderBottom: `1px solid ${c.lineSoft}` },
+  rowLabel: { fontSize: 13, color: c.muted, flexShrink: 0, fontWeight: 600 },
+  rowValue: { fontSize: 14, color: c.ink, fontWeight: 650, textAlign: 'right' },
+
+  nav: { display: 'flex', gap: 10, marginTop: 18 },
+  back: { display: 'flex', alignItems: 'center', gap: 4, background: '#fff', border: `1.5px solid ${c.line}`, borderRadius: radius.sm, padding: '15px 20px', fontSize: 15, fontWeight: 700, color: c.ink, cursor: 'pointer' },
+  next: { flex: 1, background: grad.inkDown, color: '#fff', border: '1px solid #000', borderRadius: radius.sm, padding: '15px 20px', fontSize: 16, fontWeight: 700, cursor: 'pointer', boxShadow: shadow.sm },
+  navHint: { fontSize: 13, color: c.faint, textAlign: 'center', margin: '10px 0 0' },
+
+  closeTriage: { display: 'flex', alignItems: 'center', gap: 5, background: 'none', border: 'none', color: c.muted, fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: 0, marginBottom: 10 },
 };

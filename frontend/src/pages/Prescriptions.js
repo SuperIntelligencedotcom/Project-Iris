@@ -69,20 +69,20 @@ export default function Prescriptions() {
 }
 
 function Skeleton() {
-  return <div style={{ height: 60, background: '#f2f2f2', borderRadius: 8, margin: '8px 0' }} />;
+  return <div style={{ height: 60, background: '#f2f0ed', borderRadius: 8, margin: '8px 0' }} />;
 }
 
 const s = {
-  empty: { color: '#9a9a9a', textAlign: 'center', padding: '32px 0', fontSize: 14 },
-  rxCard: { borderBottom: '1px solid #f2f2f2' },
+  empty: { color: '#98938d', textAlign: 'center', padding: '32px 0', fontSize: 14 },
+  rxCard: { borderBottom: '1px solid #f2f0ed' },
   rxHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 0', cursor: 'pointer' },
   rxLeft: {},
-  rxName: { fontWeight: 700, color: '#1c1c1c', fontSize: 14 },
-  rxDate: { color: '#9a9a9a', fontSize: 12, marginTop: 2 },
+  rxName: { fontWeight: 700, color: '#1d1b1a', fontSize: 14 },
+  rxDate: { color: '#98938d', fontSize: 12, marginTop: 2 },
   rxBody: { padding: '0 0 16px' },
-  medList: { background: '#fafafa', borderRadius: 8, padding: '10px 12px', marginBottom: 12 },
-  medRow: { padding: '6px 0', borderBottom: '1px solid #e4e4e4' },
-  medName: { fontWeight: 600, color: '#1c1c1c', fontSize: 14 },
-  medDetail: { color: '#6b6b6b', fontSize: 13, marginTop: 2 },
-  downloadBtn: { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#111111', color: '#fff', border: 'none', borderRadius: 7, padding: '8px 14px', cursor: 'pointer', fontSize: 13, fontWeight: 600 },
+  medList: { background: '#faf9f7', borderRadius: 8, padding: '10px 12px', marginBottom: 12 },
+  medRow: { padding: '6px 0', borderBottom: '1px solid #e2deda' },
+  medName: { fontWeight: 600, color: '#1d1b1a', fontSize: 14 },
+  medDetail: { color: '#6b6763', fontSize: 13, marginTop: 2 },
+  downloadBtn: { display: 'inline-flex', alignItems: 'center', gap: 6, background: '#131211', color: '#fff', border: 'none', borderRadius: 7, padding: '8px 14px', cursor: 'pointer', fontSize: 13, fontWeight: 600 },
 };

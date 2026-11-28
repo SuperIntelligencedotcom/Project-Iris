@@ -48,10 +48,10 @@ export default function PrescriptionForm({ consultationId, onClose, inline }) {
   if (saved) {
     return (
       <div style={{ textAlign: 'center', padding: '24px 0' }}>
-        <div style={{ width: 48, height: 48, background: '#eaeaea', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
-          <Download size={22} color="#111111" />
+        <div style={{ width: 48, height: 48, background: '#eae7e3', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
+          <Download size={22} color="#131211" />
         </div>
-        <p style={{ fontWeight: 700, color: '#111111', marginBottom: 16 }}>Prescription saved</p>
+        <p style={{ fontWeight: 700, color: '#131211', marginBottom: 16 }}>Prescription saved</p>
         <PrimaryButton onClick={download} fullWidth variant="primary"><Download size={15} /> Download PDF</PrimaryButton>
         {!inline && <PrimaryButton onClick={onClose} fullWidth variant="secondary" style={{ marginTop: 8 }}>Close</PrimaryButton>}
       </div>
@@ -60,14 +60,14 @@ export default function PrescriptionForm({ consultationId, onClose, inline }) {
 
   return (
     <div>
-      {error && <div style={{ background: '#eaeaea', color: '#111111', borderRadius: 8, padding: '10px 12px', marginBottom: 12, fontSize: 13 }}>{error}</div>}
+      {error && <div style={{ background: '#eae7e3', color: '#131211', borderRadius: 8, padding: '10px 12px', marginBottom: 12, fontSize: 13 }}>{error}</div>}
 
       {medications.map((med, i) => (
-        <div key={i} style={{ background: '#fafafa', borderRadius: 10, padding: '12px', marginBottom: 10, border: '1px solid #e4e4e4' }}>
+        <div key={i} style={{ background: '#faf9f7', borderRadius: 10, padding: '12px', marginBottom: 10, border: '1px solid #e2deda' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontWeight: 700, color: '#111111', fontSize: 13 }}>Medication {i + 1}</span>
+            <span style={{ fontWeight: 700, color: '#131211', fontSize: 13 }}>Medication {i + 1}</span>
             {medications.length > 1 && (
-              <button onClick={() => removeMed(i)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#111111', display: 'flex', alignItems: 'center' }}>
+              <button onClick={() => removeMed(i)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#131211', display: 'flex', alignItems: 'center' }}>
                 <Trash2 size={14} />
               </button>
             )}
@@ -84,7 +84,7 @@ export default function PrescriptionForm({ consultationId, onClose, inline }) {
         </div>
       ))}
 
-      <button onClick={addMed} style={{ width: '100%', border: '1.5px dashed #c9c9c9', borderRadius: 8, padding: '10px', background: 'none', cursor: 'pointer', color: '#111111', fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 14 }}>
+      <button onClick={addMed} style={{ width: '100%', border: '1.5px dashed #c7c2bc', borderRadius: 8, padding: '10px', background: 'none', cursor: 'pointer', color: '#131211', fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 14 }}>
         <Plus size={15} /> Add another medication
       </button>
 

@@ -207,7 +207,7 @@ export default function AITriage({ onComplete }) {
   if (isEmergency) {
     return (
       <div style={s.emergencyBox}>
-        <div style={s.emergencyIconWrap}><AlertTriangle size={36} color="#111111" /></div>
+        <div style={s.emergencyIconWrap}><AlertTriangle size={36} color="#131211" /></div>
         <h2 style={s.emergencyTitle}>Seek immediate care</h2>
         <div style={s.emergencyBody}>
           {messages[messages.length - 1]?.content}
@@ -231,7 +231,7 @@ export default function AITriage({ onComplete }) {
 
         <div style={s.modeCards}>
           <button style={s.modeCard} onClick={() => start('voice')} disabled={!voiceSupported}>
-            <div style={s.modeIcon}><Mic size={28} color="#111111" /></div>
+            <div style={s.modeIcon}><Mic size={28} color="#131211" /></div>
             <div style={s.modeLabel}>Speak</div>
             <div style={s.modeDesc}>
               {voiceSupported
@@ -242,7 +242,7 @@ export default function AITriage({ onComplete }) {
           </button>
 
           <button style={s.modeCard} onClick={() => start('type')}>
-            <div style={s.modeIcon}><MessageSquare size={28} color="#3a3a3a" /></div>
+            <div style={s.modeIcon}><MessageSquare size={28} color="#3a3734" /></div>
             <div style={s.modeLabel}>Type</div>
             <div style={s.modeDesc}>Read the AI's questions and type your answers at your own pace</div>
           </button>
@@ -413,9 +413,9 @@ export default function AITriage({ onComplete }) {
 
 function SRow({ label, value, highlight }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '10px 0', borderBottom: '1px solid #f2f2f2', gap: 16 }}>
-      <span style={{ fontSize: 13, color: '#6b6b6b', flexShrink: 0 }}>{label}</span>
-      <span style={{ fontSize: 13, fontWeight: 600, color: highlight ? '#111111' : '#1c1c1c', textAlign: 'right' }}>{value}</span>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '10px 0', borderBottom: '1px solid #f2f0ed', gap: 16 }}>
+      <span style={{ fontSize: 13, color: '#6b6763', flexShrink: 0 }}>{label}</span>
+      <span style={{ fontSize: 13, fontWeight: 600, color: highlight ? '#131211' : '#1d1b1a', textAlign: 'right' }}>{value}</span>
     </div>
   );
 }
@@ -424,73 +424,73 @@ function SRow({ label, value, highlight }) {
 const s = {
   // Choose mode screen
   chooseScreen: { display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '12px 0 28px', textAlign: 'center' },
-  chooseAvatar: { width: 68, height: 68, borderRadius: '50%', background: 'linear-gradient(145deg, #2e2e2e 0%, #000 55%, #1c1c1c 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 18, boxShadow: '0 6px 20px rgba(0,0,0,0.2)' },
-  chooseTitle: { fontSize: 19, fontWeight: 800, color: '#1c1c1c', margin: '0 0 10px' },
-  chooseDesc: { fontSize: 14, color: '#6b6b6b', lineHeight: 1.7, marginBottom: 24, maxWidth: 400 },
+  chooseAvatar: { width: 68, height: 68, borderRadius: '50%', background: 'linear-gradient(145deg, #2e2c2a 0%, #000 55%, #1d1b1a 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 18, boxShadow: '0 6px 20px rgba(0,0,0,0.2)' },
+  chooseTitle: { fontSize: 19, fontWeight: 800, color: '#1d1b1a', margin: '0 0 10px' },
+  chooseDesc: { fontSize: 14, color: '#6b6763', lineHeight: 1.7, marginBottom: 24, maxWidth: 400 },
   modeCards: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, width: '100%', maxWidth: 420, marginBottom: 20 },
-  modeCard: { background: '#fff', border: '2px solid #e4e4e4', borderRadius: 14, padding: '20px 16px', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center', transition: 'all 0.15s' },
-  modeIcon: { width: 54, height: 54, borderRadius: '50%', background: '#f2f2f2', display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  modeLabel: { fontWeight: 800, color: '#1c1c1c', fontSize: 16 },
-  modeDesc: { fontSize: 12, color: '#6b6b6b', lineHeight: 1.5 },
-  unsupportedNote: { fontSize: 11, color: '#111111', marginTop: 4 },
-  chooseNote: { fontSize: 12, color: '#9a9a9a' },
+  modeCard: { background: '#fff', border: '2px solid #e2deda', borderRadius: 14, padding: '20px 16px', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center', transition: 'all 0.15s' },
+  modeIcon: { width: 54, height: 54, borderRadius: '50%', background: '#f2f0ed', display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  modeLabel: { fontWeight: 800, color: '#1d1b1a', fontSize: 16 },
+  modeDesc: { fontSize: 12, color: '#6b6763', lineHeight: 1.5 },
+  unsupportedNote: { fontSize: 11, color: '#131211', marginTop: 4 },
+  chooseNote: { fontSize: 12, color: '#98938d' },
 
   // Emergency
   emergencyBox: { textAlign: 'center', padding: '20px 0' },
-  emergencyIconWrap: { width: 68, height: 68, borderRadius: '50%', background: '#eaeaea', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' },
-  emergencyTitle: { fontSize: 20, fontWeight: 800, color: '#111111', marginBottom: 12 },
-  emergencyBody: { background: '#eaeaea', borderRadius: 10, padding: '14px 16px', marginBottom: 16, color: '#111111', fontSize: 14, lineHeight: 1.7 },
-  emergencyCallout: { fontWeight: 800, fontSize: 16, color: '#111111' },
+  emergencyIconWrap: { width: 68, height: 68, borderRadius: '50%', background: '#eae7e3', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' },
+  emergencyTitle: { fontSize: 20, fontWeight: 800, color: '#131211', marginBottom: 12 },
+  emergencyBody: { background: '#eae7e3', borderRadius: 10, padding: '14px 16px', marginBottom: 16, color: '#131211', fontSize: 14, lineHeight: 1.7 },
+  emergencyCallout: { fontWeight: 800, fontSize: 16, color: '#131211' },
 
   // Chat wrapper
   chatWrap: { display: 'flex', flexDirection: 'column', minHeight: 420 },
-  chatHeader: { display: 'flex', alignItems: 'center', gap: 12, padding: '0 0 14px', borderBottom: '1px solid #f2f2f2', marginBottom: 4, position: 'relative' },
+  chatHeader: { display: 'flex', alignItems: 'center', gap: 12, padding: '0 0 14px', borderBottom: '1px solid #f2f0ed', marginBottom: 4, position: 'relative' },
   chatAvatarWrap: { position: 'relative', flexShrink: 0 },
-  chatAvatar: { width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(145deg, #2e2e2e 0%, #000 55%, #1c1c1c 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  speakingRing: { position: 'absolute', inset: -3, borderRadius: '50%', border: '2px solid #3a3a3a', animation: 'spin 1.5s linear infinite', opacity: 0.6 },
+  chatAvatar: { width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(145deg, #2e2c2a 0%, #000 55%, #1d1b1a 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  speakingRing: { position: 'absolute', inset: -3, borderRadius: '50%', border: '2px solid #3a3734', animation: 'spin 1.5s linear infinite', opacity: 0.6 },
   chatHeaderText: { flex: 1 },
-  chatHeaderName: { fontWeight: 700, color: '#1c1c1c', fontSize: 14 },
-  chatHeaderSub: { fontSize: 12, color: '#9a9a9a' },
-  ttsToggle: { background: 'none', border: '1px solid #e4e4e4', borderRadius: 7, padding: '6px', cursor: 'pointer', color: '#6b6b6b', display: 'flex', alignItems: 'center' },
+  chatHeaderName: { fontWeight: 700, color: '#1d1b1a', fontSize: 14 },
+  chatHeaderSub: { fontSize: 12, color: '#98938d' },
+  ttsToggle: { background: 'none', border: '1px solid #e2deda', borderRadius: 7, padding: '6px', cursor: 'pointer', color: '#6b6763', display: 'flex', alignItems: 'center' },
 
   // Messages
   messages: { flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, padding: '8px 0 12px', minHeight: 260, maxHeight: 380 },
   msgRow: { display: 'flex', alignItems: 'flex-end', gap: 8 },
   msgRowAI: { flexDirection: 'row' },
   msgRowUser: { flexDirection: 'row-reverse' },
-  msgAvatarAI: { width: 26, height: 26, borderRadius: '50%', background: 'linear-gradient(145deg, #2e2e2e 0%, #000 55%, #1c1c1c 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  msgAvatarUser: { width: 26, height: 26, borderRadius: '50%', background: '#4a4a4a', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  msgAvatarAI: { width: 26, height: 26, borderRadius: '50%', background: 'linear-gradient(145deg, #2e2c2a 0%, #000 55%, #1d1b1a 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  msgAvatarUser: { width: 26, height: 26, borderRadius: '50%', background: '#4a4744', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   bubble: { maxWidth: '80%', padding: '11px 14px', borderRadius: 16, fontSize: 14, lineHeight: 1.65 },
-  aiBubble: { background: '#f2f2f2', color: '#1c1c1c', borderBottomLeftRadius: 4 },
-  userBubble: { background: '#111111', color: '#fff', borderBottomRightRadius: 4 },
-  typingBubble: { background: '#f2f2f2', borderRadius: 16, padding: '12px 16px', display: 'flex', gap: 5, alignItems: 'center' },
-  dot: { width: 7, height: 7, borderRadius: '50%', background: '#9a9a9a', display: 'inline-block', animation: 'bounce 1.2s infinite ease-in-out' },
+  aiBubble: { background: '#f2f0ed', color: '#1d1b1a', borderBottomLeftRadius: 4 },
+  userBubble: { background: '#131211', color: '#fff', borderBottomRightRadius: 4 },
+  typingBubble: { background: '#f2f0ed', borderRadius: 16, padding: '12px 16px', display: 'flex', gap: 5, alignItems: 'center' },
+  dot: { width: 7, height: 7, borderRadius: '50%', background: '#98938d', display: 'inline-block', animation: 'bounce 1.2s infinite ease-in-out' },
 
   // Voice input
-  voiceInputArea: { paddingTop: 16, borderTop: '1px solid #f2f2f2', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 },
-  voiceHint: { fontSize: 13, color: '#6b6b6b', textAlign: 'center' },
-  bigMicBtn: { width: 80, height: 80, borderRadius: '50%', border: 'none', background: 'linear-gradient(145deg, #2e2e2e 0%, #000 55%, #1c1c1c 100%)', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 6px 20px rgba(0,0,0,0.3)', transition: 'all 0.15s' },
-  bigMicBtnActive: { background: 'linear-gradient(145deg, #6b6b6b 0%, #1c1c1c 60%, #000 100%)', boxShadow: '0 6px 24px rgba(0,0,0,0.4)', transform: 'scale(1.07)' },
-  voiceOrType: { fontSize: 12, color: '#9a9a9a' },
-  switchModeBtn: { background: 'none', border: 'none', color: '#111111', fontSize: 12, fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' },
-  heardBox: { background: '#f5f5f5', border: '1px solid #e4e4e4', borderRadius: 8, padding: '8px 14px', fontSize: 13, color: '#1c1c1c', maxWidth: 300, textAlign: 'center' },
-  heardLabel: { fontWeight: 600, color: '#2e2e2e', marginRight: 4 },
+  voiceInputArea: { paddingTop: 16, borderTop: '1px solid #f2f0ed', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 },
+  voiceHint: { fontSize: 13, color: '#6b6763', textAlign: 'center' },
+  bigMicBtn: { width: 80, height: 80, borderRadius: '50%', border: 'none', background: 'linear-gradient(145deg, #2e2c2a 0%, #000 55%, #1d1b1a 100%)', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 6px 20px rgba(0,0,0,0.3)', transition: 'all 0.15s' },
+  bigMicBtnActive: { background: 'linear-gradient(145deg, #6b6763 0%, #1d1b1a 60%, #000 100%)', boxShadow: '0 6px 24px rgba(0,0,0,0.4)', transform: 'scale(1.07)' },
+  voiceOrType: { fontSize: 12, color: '#98938d' },
+  switchModeBtn: { background: 'none', border: 'none', color: '#131211', fontSize: 12, fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' },
+  heardBox: { background: '#f7f5f3', border: '1px solid #e2deda', borderRadius: 8, padding: '8px 14px', fontSize: 13, color: '#1d1b1a', maxWidth: 300, textAlign: 'center' },
+  heardLabel: { fontWeight: 600, color: '#2e2c2a', marginRight: 4 },
 
   // Type input
-  typeInputArea: { display: 'flex', gap: 8, paddingTop: 12, borderTop: '1px solid #f2f2f2' },
-  textInput: { flex: 1, padding: '11px 14px', borderRadius: 10, border: '1.5px solid #e4e4e4', fontSize: 14, outline: 'none', background: '#fff' },
-  micBtn: { width: 42, height: 42, borderRadius: 10, border: '1.5px solid #e4e4e4', background: '#fafafa', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#4a4a4a', flexShrink: 0 },
-  micBtnActive: { background: '#eaeaea', borderColor: '#c9c9c9', color: '#111111' },
-  sendBtn: { width: 42, height: 42, borderRadius: 10, background: '#111111', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', flexShrink: 0 },
+  typeInputArea: { display: 'flex', gap: 8, paddingTop: 12, borderTop: '1px solid #f2f0ed' },
+  textInput: { flex: 1, padding: '11px 14px', borderRadius: 10, border: '1.5px solid #e2deda', fontSize: 14, outline: 'none', background: '#fff' },
+  micBtn: { width: 42, height: 42, borderRadius: 10, border: '1.5px solid #e2deda', background: '#faf9f7', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#4a4744', flexShrink: 0 },
+  micBtnActive: { background: '#eae7e3', borderColor: '#c7c2bc', color: '#131211' },
+  sendBtn: { width: 42, height: 42, borderRadius: 10, background: '#131211', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', flexShrink: 0 },
 
   // Summary
   summaryScreen: { display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '8px 0 24px' },
-  summaryAvatar: { width: 60, height: 60, borderRadius: '50%', background: '#111111', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
-  summaryTitle: { fontSize: 19, fontWeight: 800, color: '#1c1c1c', margin: '0 0 6px' },
-  summarySubtitle: { color: '#6b6b6b', fontSize: 14, marginBottom: 20, textAlign: 'center' },
-  summaryCard: { background: '#fafafa', border: '1px solid #e4e4e4', borderRadius: 12, padding: '4px 16px', width: '100%', maxWidth: 440, marginBottom: 16 },
-  doctorNote: { background: '#f5f5f5', border: '1px solid #e4e4e4', borderRadius: 10, padding: '14px 16px', width: '100%', maxWidth: 440, marginBottom: 24 },
-  doctorNoteLabel: { fontSize: 11, fontWeight: 700, color: '#2e2e2e', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 },
-  doctorNoteText: { fontSize: 14, color: '#1c1c1c', lineHeight: 1.6, margin: 0 },
-  proceedBtn: { background: 'linear-gradient(145deg, #2e2e2e 0%, #000 55%, #1c1c1c 100%)', color: '#fff', border: 'none', borderRadius: 10, padding: '14px 28px', fontSize: 15, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 },
+  summaryAvatar: { width: 60, height: 60, borderRadius: '50%', background: '#131211', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  summaryTitle: { fontSize: 19, fontWeight: 800, color: '#1d1b1a', margin: '0 0 6px' },
+  summarySubtitle: { color: '#6b6763', fontSize: 14, marginBottom: 20, textAlign: 'center' },
+  summaryCard: { background: '#faf9f7', border: '1px solid #e2deda', borderRadius: 12, padding: '4px 16px', width: '100%', maxWidth: 440, marginBottom: 16 },
+  doctorNote: { background: '#f7f5f3', border: '1px solid #e2deda', borderRadius: 10, padding: '14px 16px', width: '100%', maxWidth: 440, marginBottom: 24 },
+  doctorNoteLabel: { fontSize: 11, fontWeight: 700, color: '#2e2c2a', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 },
+  doctorNoteText: { fontSize: 14, color: '#1d1b1a', lineHeight: 1.6, margin: 0 },
+  proceedBtn: { background: 'linear-gradient(145deg, #2e2c2a 0%, #000 55%, #1d1b1a 100%)', color: '#fff', border: 'none', borderRadius: 10, padding: '14px 28px', fontSize: 15, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 },
 };

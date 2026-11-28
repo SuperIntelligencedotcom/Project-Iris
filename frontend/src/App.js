@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import './i18n';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -71,19 +71,23 @@ function AppRoutes() {
   const { user } = useAuth();
   // Language picker: show only if no language stored AND user is not logged in
   // (logged-in users can change language from settings — don't block their navigation)
-  // The example calls are meant to be opened from a shared link, so they must
-  // never be gated behind the language picker.
-  const isDemo = window.location.pathname.startsWith('/demo');
+  // The language picker used to block the very first screen, which meant
+  // three screens stood between opening the app and seeing anything. English
+  // is now the default and the language is changed from the sign-in screen,
+  // so arriving somewhere useful never depends on a choice made up front.
+  const [showLangPicker, setShowLangPicker] = useState(false);
 
-  const [showLangPicker, setShowLangPicker] = useState(
-    !isDemo && !localStorage.getItem('tele_lang') && !localStorage.getItem('tele_token')
-  );
+  useEffect(() => {
+    if (!localStorage.getItem('tele_lang')) localStorage.setItem('tele_lang', 'en');
+    const openPicker = () => setShowLangPicker(true);
+    window.addEventListener('open-language-picker', openPicker);
+    return () => window.removeEventListener('open-language-picker', openPicker);
+  }, []);
 
   if (showLangPicker) {
     return (
       <LanguageSelect
         onSelect={() => setShowLangPicker(false)}
-        // Always show Back on language picker so user can dismiss it
         onBack={() => setShowLangPicker(false)}
       />
     );

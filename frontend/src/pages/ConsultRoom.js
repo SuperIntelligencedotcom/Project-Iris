@@ -187,7 +187,7 @@ export default function ConsultRoom() {
 
   const other = isDoctor ? consultation.patient : consultation.doctor;
   const qualityIcon = quality === 'good' ? '●' : quality === 'poor' ? '◑' : '○';
-  const qualityColor = quality === 'good' ? '#111111' : quality === 'poor' ? '#4a4a4a' : '#111111';
+  const qualityColor = quality === 'good' ? '#131211' : quality === 'poor' ? '#4a4744' : '#131211';
 
   return (
     <div style={s.page}>
@@ -200,7 +200,7 @@ export default function ConsultRoom() {
             <div style={s.modeInfo}>
               <span style={{ color: qualityColor, fontSize: 10 }}>{qualityIcon}</span>
               {mode === 'video' ? ' Video' : mode === 'voice' ? ' Voice' : ' Text chat'}
-              {quality !== 'good' && <span style={{ color: '#9a9a9a', marginLeft: 6 }}>{quality === 'poor' ? '· Weak signal' : '· Offline'}</span>}
+              {quality !== 'good' && <span style={{ color: '#98938d', marginLeft: 6 }}>{quality === 'poor' ? '· Weak signal' : '· Offline'}</span>}
             </div>
           </div>
         </div>
@@ -219,7 +219,7 @@ export default function ConsultRoom() {
 
       {/* Quality degradation banner */}
       {quality !== 'good' && (
-        <div style={{ background: '#fff', padding: '10px 20px', fontSize: 13, fontWeight: 500, color: '#000', borderBottom: '1px solid #e4e4e4' }}>
+        <div style={{ background: '#fff', padding: '10px 20px', fontSize: 13, fontWeight: 500, color: '#000', borderBottom: '1px solid #e2deda' }}>
           {quality === 'poor'
             ? 'Your signal is weak, so the picture was turned off. You can still hear each other.'
             : 'Your signal is very weak, so the call switched to messages. They will send as soon as you are back online.'}
@@ -300,7 +300,7 @@ export default function ConsultRoom() {
         {isDoctor && panel && (
           <div style={s.sidePanel}>
             <div style={s.sidePanelHeader}>
-              <span style={{ fontWeight: 700, fontSize: 15, color: '#1c1c1c' }}>
+              <span style={{ fontWeight: 700, fontSize: 15, color: '#1d1b1a' }}>
                 {panel === 'assessment' && 'Clinical Notes'}
                 {panel === 'prescription' && 'Prescription'}
                 {panel === 'referral' && 'Referral'}
@@ -323,7 +323,7 @@ export default function ConsultRoom() {
 
 function HeaderBtn({ label, active, onClick }) {
   return (
-    <button onClick={onClick} style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid', borderColor: active ? '#111111' : '#2e2e2e', background: active ? '#111111' : 'transparent', color: active ? '#fff' : '#9a9a9a', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+    <button onClick={onClick} style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid', borderColor: active ? '#131211' : '#2e2c2a', background: active ? '#131211' : 'transparent', color: active ? '#fff' : '#98938d', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
       {label}
     </button>
   );
@@ -333,13 +333,13 @@ function PatientHistoryPanel({ data }) {
   const { patient, consultations } = data;
   const p = patient?.patientProfile || {};
   return (
-    <div style={{ fontSize: 13, color: '#2e2e2e' }}>
+    <div style={{ fontSize: 13, color: '#2e2c2a' }}>
       <div style={sp.section}><strong>Name:</strong> {patient?.name}</div>
       <div style={sp.section}><strong>Blood Type:</strong> {p.bloodType || '—'}</div>
       <div style={sp.section}><strong>Allergies:</strong> {p.allergies || 'None recorded'}</div>
       <div style={sp.section}><strong>Conditions:</strong> {p.existingConditions || 'None recorded'}</div>
       <div style={sp.section}><strong>Medications:</strong> {p.currentMedications || 'None recorded'}</div>
-      <div style={{ marginTop: 16, fontWeight: 700, color: '#1c1c1c', marginBottom: 8 }}>Previous Consultations ({consultations?.length})</div>
+      <div style={{ marginTop: 16, fontWeight: 700, color: '#1d1b1a', marginBottom: 8 }}>Previous Consultations ({consultations?.length})</div>
       {consultations?.slice(0, 5).map((c) => (
         <div key={c.id} style={sp.histItem}>
           <div style={{ fontWeight: 600 }}>{new Date(c.createdAt).toLocaleDateString('en-GB')}</div>
@@ -351,46 +351,46 @@ function PatientHistoryPanel({ data }) {
 }
 
 const sp = {
-  section: { padding: '6px 0', borderBottom: '1px solid #f2f2f2' },
-  histItem: { background: '#fafafa', borderRadius: 6, padding: '8px', marginBottom: 6, fontSize: 12 },
+  section: { padding: '6px 0', borderBottom: '1px solid #f2f0ed' },
+  histItem: { background: '#faf9f7', borderRadius: 6, padding: '8px', marginBottom: 6, fontSize: 12 },
 };
 
 const s = {
   page: { height: '100vh', display: 'flex', flexDirection: 'column', background: '#000', overflow: 'hidden' },
-  loadingScreen: { height: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#0a0a0a' },
+  loadingScreen: { height: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#0b0a0a' },
   loadingText: { color: 'rgba(255,255,255,0.7)', marginTop: 16, fontSize: 15 },
   spinner: { width: 36, height: 36, border: '3px solid rgba(255,255,255,0.15)', borderTopColor: '#fff', borderRadius: '50%', animation: 'spin 1s linear infinite' },
-  header: { background: 'linear-gradient(180deg, #141414 0%, #1c1c1c 100%)', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #2e2e2e', flexShrink: 0, flexWrap: 'wrap', gap: 10 },
+  header: { background: 'linear-gradient(180deg, #1a1817 0%, #1d1b1a 100%)', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #2e2c2a', flexShrink: 0, flexWrap: 'wrap', gap: 10 },
   headerLeft: { display: 'flex', alignItems: 'center', gap: 12 },
-  peerAvatar: { width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(145deg, #4a4a4a, #000)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 15 },
+  peerAvatar: { width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(145deg, #4a4744, #000)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 15 },
   peerName: { color: '#fff', fontWeight: 700, fontSize: 15 },
   modeInfo: { color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 1 },
   headerActions: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   endBtn: { display: 'flex', alignItems: 'center', gap: 6, background: '#fff', color: '#000', border: '2px solid #fff', borderRadius: 7, padding: '8px 16px', cursor: 'pointer', fontWeight: 700, fontSize: 13 },
   body: { flex: 1, display: 'flex', overflow: 'hidden' },
-  videoPane: { width: 380, flexShrink: 0, background: '#000', display: 'flex', flexDirection: 'column', borderRight: '1px solid #1c1c1c' },
+  videoPane: { width: 380, flexShrink: 0, background: '#000', display: 'flex', flexDirection: 'column', borderRight: '1px solid #1d1b1a' },
   videoArea: { flex: 1, position: 'relative' },
   remoteVideo: { width: '100%', height: '100%', objectFit: 'cover' },
-  localVideo: { position: 'absolute', bottom: 12, right: 12, width: 80, height: 100, objectFit: 'cover', borderRadius: 8, border: '2px solid #2e2e2e' },
+  localVideo: { position: 'absolute', bottom: 12, right: 12, width: 80, height: 100, objectFit: 'cover', borderRadius: 8, border: '2px solid #2e2c2a' },
   waitOverlay: { position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.75)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' },
-  voiceArea: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'radial-gradient(120% 90% at 50% 18%, #2a2a2a 0%, #101010 55%, #000 100%)' },
-  voiceAvatar: { width: 104, height: 104, borderRadius: '50%', background: 'linear-gradient(145deg, #4a4a4a 0%, #1c1c1c 50%, #000 100%)', border: '1px solid rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 38, fontWeight: 700, color: '#fff' },
-  callControls: { background: 'linear-gradient(0deg, #000 0%, #161616 100%)', padding: '16px 12px', display: 'flex', justifyContent: 'center', gap: 14 },
+  voiceArea: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'radial-gradient(120% 90% at 50% 18%, #2b2927 0%, #131211 55%, #000 100%)' },
+  voiceAvatar: { width: 104, height: 104, borderRadius: '50%', background: 'linear-gradient(145deg, #4a4744 0%, #1d1b1a 50%, #000 100%)', border: '1px solid rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 38, fontWeight: 700, color: '#fff' },
+  callControls: { background: 'linear-gradient(0deg, #000 0%, #181716 100%)', padding: '16px 12px', display: 'flex', justifyContent: 'center', gap: 14 },
   ctrlBtn: { width: 52, height: 52, borderRadius: '50%', background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.25)', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' },
   ctrlBtnOff: { background: '#fff', color: '#000', border: '1px solid #fff' },
   chatPane: { flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' },
   messages: { flex: 1, padding: '16px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 },
   bubble: { maxWidth: '72%', padding: '9px 13px', borderRadius: 14, fontSize: 14, lineHeight: 1.5 },
   myBubble: { background: '#fff', color: '#000', alignSelf: 'flex-end', borderBottomRightRadius: 4 },
-  theirBubble: { background: 'rgba(255,255,255,0.12)', color: '#f2f2f2', alignSelf: 'flex-start', borderBottomLeftRadius: 4 },
+  theirBubble: { background: 'rgba(255,255,255,0.12)', color: '#f2f0ed', alignSelf: 'flex-start', borderBottomLeftRadius: 4 },
   pendingDot: { fontSize: 11, color: 'rgba(255,255,255,0.4)', marginLeft: 6 },
   typing: { color: 'rgba(255,255,255,0.4)', fontSize: 12, padding: '0 4px' },
-  inputArea: { background: 'linear-gradient(0deg, #000 0%, #161616 100%)', padding: '12px', display: 'flex', gap: 10, alignItems: 'center' },
-  attachBtn: { background: 'none', border: 'none', color: '#6b6b6b', cursor: 'pointer', display: 'flex', padding: 4 },
+  inputArea: { background: 'linear-gradient(0deg, #000 0%, #181716 100%)', padding: '12px', display: 'flex', gap: 10, alignItems: 'center' },
+  attachBtn: { background: 'none', border: 'none', color: '#6b6763', cursor: 'pointer', display: 'flex', padding: 4 },
   chatInput: { flex: 1, background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '10px 14px', color: '#fff', fontSize: 14, outline: 'none' },
   sendBtn: { background: '#fff', color: '#000', border: 'none', borderRadius: 8, padding: '10px 12px', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  sidePanel: { width: 320, background: '#fff', borderLeft: '1px solid #e4e4e4', display: 'flex', flexDirection: 'column', overflow: 'hidden' },
-  sidePanelHeader: { padding: '14px 16px', borderBottom: '1px solid #e4e4e4', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 },
-  closePanelBtn: { background: 'none', border: 'none', cursor: 'pointer', color: '#9a9a9a', display: 'flex' },
+  sidePanel: { width: 320, background: '#fff', borderLeft: '1px solid #e2deda', display: 'flex', flexDirection: 'column', overflow: 'hidden' },
+  sidePanelHeader: { padding: '14px 16px', borderBottom: '1px solid #e2deda', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 },
+  closePanelBtn: { background: 'none', border: 'none', cursor: 'pointer', color: '#98938d', display: 'flex' },
   sidePanelBody: { flex: 1, overflowY: 'auto', padding: '16px' },
 };

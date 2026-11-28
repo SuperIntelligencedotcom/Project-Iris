@@ -1,3 +1,4 @@
+import { Globe } from 'lucide-react';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -30,7 +31,7 @@ export default function LanguageSelect({ onSelect, onBack }) {
       )}
 
       <div style={styles.card}>
-        <div style={styles.icon}>🌍</div>
+        <div style={styles.icon}><Globe size={30} color="#fff" strokeWidth={2} /></div>
         <h2 style={styles.title}>Choose your language</h2>
         <p style={styles.sub}>Choisissez · Chagua · اختر · Выберите</p>
 
@@ -91,9 +92,9 @@ const styles = {
     boxShadow: '0 20px 60px rgba(0,0,0,0.2)',
     textAlign: 'center',
   },
-  icon: { fontSize: 56, marginBottom: 12 },
-  title: { fontSize: 22, fontWeight: 700, color: '#1c1c1c', marginBottom: 6 },
-  sub: { fontSize: 13, color: '#9a9a9a', marginBottom: 24 },
+  icon: { width: 58, height: 58, borderRadius: 16, background: 'linear-gradient(145deg, #3a3734, #0b0a0a)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' },
+  title: { fontSize: 22, fontWeight: 700, color: '#1d1b1a', marginBottom: 6 },
+  sub: { fontSize: 13, color: '#98938d', marginBottom: 24 },
   grid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 },
   langBtn: {
     display: 'flex',
@@ -102,29 +103,29 @@ const styles = {
     gap: 6,
     padding: '16px 12px',
     borderRadius: 12,
-    border: '2px solid #e4e4e4',
-    background: '#fafafa',
+    border: '2px solid #e2deda',
+    background: '#faf9f7',
     cursor: 'pointer',
     fontSize: 14,
     position: 'relative',
     transition: 'all 0.15s',
   },
   langBtnHover: {
-    border: '2px solid #c9c9c9',
-    background: '#f5f5f5',
+    border: '2px solid #c7c2bc',
+    background: '#f7f5f3',
     transform: 'translateY(-2px)',
   },
   langBtnActive: {
-    border: '2px solid #111111',
-    background: '#f5f5f5',
+    border: '2px solid #131211',
+    background: '#f7f5f3',
   },
   flag: { fontSize: 32 },
-  langLabel: { fontWeight: 600, color: '#2e2e2e' },
+  langLabel: { fontWeight: 600, color: '#2e2c2a' },
   checkmark: {
     position: 'absolute',
     top: 8,
     right: 10,
-    color: '#111111',
+    color: '#131211',
     fontWeight: 800,
     fontSize: 14,
   },

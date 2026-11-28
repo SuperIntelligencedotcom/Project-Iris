@@ -48,7 +48,7 @@ export default function PatientDashboard() {
         <NextAppointment appt={next} isLive={!!live} onJoin={() => navigate(`/consult/${next.roomId || next.id}`)} />
       ) : (
         <Card style={{ marginBottom: 16, textAlign: 'center', padding: '34px 20px' }}>
-          <Calendar size={30} color="#c9c9c9" strokeWidth={1.5} />
+          <Calendar size={30} color="#c7c2bc" strokeWidth={1.5} />
           <p style={{ color: c.muted, margin: '12px 0 18px', fontSize: 15 }}>You have no appointments booked.</p>
           <button className="press" style={st.bigBtn} onClick={() => navigate('/book')}>
             See a doctor <ArrowRight size={18} />
@@ -134,13 +134,13 @@ const st = {
   heroHi: { color: 'rgba(255,255,255,0.6)', fontSize: 14 },
   heroName: { color: '#fff', fontSize: 26, fontWeight: 800, marginTop: 2, letterSpacing: '-0.02em' },
 
-  skeleton: { height: 196, background: '#eaeaea', borderRadius: radius.md, marginBottom: 16 },
+  skeleton: { height: 196, background: '#eae7e3', borderRadius: radius.md, marginBottom: 16 },
 
   nextTop: { padding: '20px 20px 18px' },
   nextLabel: { display: 'flex', alignItems: 'center', gap: 7, fontSize: 11, fontWeight: 700, color: c.faint, textTransform: 'uppercase', letterSpacing: '0.07em' },
   nextWhen: { fontSize: 21, fontWeight: 800, color: c.ink, margin: '8px 0 18px', letterSpacing: '-0.02em' },
   doctorRow: { display: 'flex', alignItems: 'center', gap: 13 },
-  avatar: { width: 46, height: 46, borderRadius: '50%', background: 'linear-gradient(145deg, #3a3a3a, #000)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 18, flexShrink: 0 },
+  avatar: { width: 46, height: 46, borderRadius: '50%', background: 'linear-gradient(145deg, #3a3734, #000)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 18, flexShrink: 0 },
   doctorName: { fontSize: 16, fontWeight: 700, color: c.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
   doctorMeta: { display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, color: c.muted, marginTop: 3 },
 

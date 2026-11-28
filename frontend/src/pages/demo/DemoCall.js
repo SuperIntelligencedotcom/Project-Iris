@@ -267,7 +267,7 @@ function Portrait({ initial, speaking, large, small, framed }) {
         width: framed ? 'min(420px, 78vw)' : size,
         height: framed ? 'min(290px, 42vh)' : size,
         borderRadius: framed ? radius.lg : '50%',
-        background: 'linear-gradient(145deg, #4a4a4a 0%, #1c1c1c 48%, #000 100%)',
+        background: 'linear-gradient(145deg, #4a4744 0%, #1d1b1a 48%, #000 100%)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         color: '#fff', fontSize: framed ? 64 : size * 0.34, fontWeight: 700,
         border: '1px solid rgba(255,255,255,0.14)',
@@ -349,7 +349,7 @@ const ch = {
   title: { margin: 0, fontSize: 24, fontWeight: 800, color: c.ink, letterSpacing: '-0.02em' },
   sub: { margin: '8px 0 22px', fontSize: 14, color: c.muted, lineHeight: 1.6 },
   option: { display: 'flex', alignItems: 'center', gap: 15, width: '100%', background: '#fff', border: `1.5px solid ${c.line}`, borderRadius: radius.md, padding: '16px', cursor: 'pointer', marginBottom: 12, textAlign: 'left' },
-  optIcon: { width: 48, height: 48, borderRadius: '50%', background: 'linear-gradient(145deg, #3a3a3a, #000)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  optIcon: { width: 48, height: 48, borderRadius: '50%', background: 'linear-gradient(145deg, #3a3734, #000)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   optTitle: { display: 'block', fontSize: 16, fontWeight: 700, color: c.ink },
   optDesc: { display: 'block', fontSize: 13, color: c.muted, marginTop: 2 },
 };
@@ -365,7 +365,7 @@ const cs = {
 
   caption: { position: 'absolute', bottom: 22, left: 16, right: 16, maxWidth: 560, margin: '0 auto', background: 'rgba(0,0,0,0.72)', border: '1px solid rgba(255,255,255,0.14)', color: '#fff', fontSize: 15, lineHeight: 1.5, padding: '12px 16px', borderRadius: radius.md, textAlign: 'center', backdropFilter: 'blur(6px)' },
 
-  selfView: { position: 'absolute', top: 54, right: 14, width: 92, height: 112, borderRadius: radius.md, background: 'linear-gradient(160deg, #2e2e2e, #000)', border: '1px solid rgba(255,255,255,0.18)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, overflow: 'hidden' },
+  selfView: { position: 'absolute', top: 54, right: 14, width: 92, height: 112, borderRadius: radius.md, background: 'linear-gradient(160deg, #2e2c2a, #000)', border: '1px solid rgba(255,255,255,0.18)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, overflow: 'hidden' },
   selfTag: { color: 'rgba(255,255,255,0.7)', fontSize: 11, fontWeight: 600 },
   selfOff: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 },
   selfOffText: { color: 'rgba(255,255,255,0.55)', fontSize: 10, fontWeight: 600 },
@@ -376,7 +376,7 @@ const cs = {
 
   notice: { position: 'absolute', top: 54, left: 16, right: 120, maxWidth: 380, background: '#fff', color: '#000', fontSize: 13, lineHeight: 1.5, padding: '11px 14px', borderRadius: radius.sm, fontWeight: 500 },
 
-  controls: { background: 'linear-gradient(0deg, #000 0%, #141414 100%)', borderTop: '1px solid #262626', padding: '16px 12px 22px', display: 'flex', justifyContent: 'center', gap: 10, flexShrink: 0 },
+  controls: { background: 'linear-gradient(0deg, #000 0%, #1a1817 100%)', borderTop: '1px solid #272523', padding: '16px 12px 22px', display: 'flex', justifyContent: 'center', gap: 10, flexShrink: 0 },
   ctrl: { background: 'none', border: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, minWidth: 68, padding: 0 },
   ctrlCircle: { width: 54, height: 54, borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' },
   ctrlOff: { background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.25)' },
@@ -400,7 +400,7 @@ const cs = {
 const en = {
   page: { minHeight: '100vh', background: 'linear-gradient(145deg, #000 0%, #1a1a1a 35%, #5c5c5c 72%, #b4b4b4 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 },
   card: { background: '#fff', borderRadius: radius.xl, padding: '30px 26px', width: '100%', maxWidth: 400, textAlign: 'center', boxShadow: '0 24px 60px rgba(0,0,0,0.3)' },
-  icon: { width: 60, height: 60, borderRadius: '50%', background: 'linear-gradient(145deg, #3a3a3a, #000)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px' },
+  icon: { width: 60, height: 60, borderRadius: '50%', background: 'linear-gradient(145deg, #3a3734, #000)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px' },
   title: { margin: 0, fontSize: 23, fontWeight: 800, color: c.ink, letterSpacing: '-0.02em' },
   meta: { margin: '6px 0 0', fontSize: 14, color: c.muted },
   note: { fontSize: 14, color: c.muted, lineHeight: 1.6, margin: '0 0 22px' },

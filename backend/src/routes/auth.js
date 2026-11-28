@@ -156,6 +156,17 @@ router.post('/complete-profile', upload.single('credential'), async (req, res) =
  * from the seed are returned — they are the ones with a profile attached —
  * so throwaway accounts made while testing never show up here.
  */
+/** First condition only, with bracketed asides removed. */
+function summarise(text) {
+  const cleaned = String(text || '')
+    .replace(/\([^)]*\)/g, '')        // drop "(diagnosed 2015)" and friends
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  if (!cleaned || /^none\b/i.test(cleaned)) return '';
+  const first = cleaned.split(/[,;\n]|\.\s/)[0].trim().replace(/[.,;]$/, '');
+  return first.length > 52 ? `${first.slice(0, 52).trimEnd()}…` : first;
+}
+
 router.get('/demo-accounts', async (req, res) => {
   try {
     const users = await User.findAll({
@@ -172,10 +183,14 @@ router.get('/demo-accounts', async (req, res) => {
       name: u.name,
       phone: u.phone,
       role: u.role,
-      // A one-line hint of what you will find inside that account
+      // A one-line hint of what you will find inside that account.
+      // Conditions are written like "Asthma (mild persistent, diagnosed
+      // 2015), Iron deficiency" — so drop the bracketed asides BEFORE
+      // splitting, or the line breaks mid-parenthesis.
       detail: u.doctorProfile?.specialization
-        || (u.patientProfile?.existingConditions || '').split(/[,\n]/)[0].trim()
-        || (u.role === 'admin' ? 'Approvals and oversight' : ''),
+        || summarise(u.patientProfile?.existingConditions)
+        || (u.role === 'admin' ? 'Approvals and oversight' : '')
+        || (u.role === 'patient' ? 'No ongoing conditions' : ''),
       pending: u.credentialStatus === 'pending',
     })));
   } catch (err) {

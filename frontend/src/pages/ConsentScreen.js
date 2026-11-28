@@ -34,7 +34,7 @@ export default function ConsentScreen() {
     <div style={s.page}>
       <div style={s.card}>
         <div style={s.iconRow}>
-          <Shield size={40} color="#111111" />
+          <Shield size={40} color="#131211" />
         </div>
         <h1 style={s.title}>Privacy & Consent</h1>
         <p style={s.subtitle}>Before using the platform, please read and accept the following.</p>
@@ -77,7 +77,7 @@ export default function ConsentScreen() {
 function Point({ icon: Icon, title, desc }) {
   return (
     <div style={s.point}>
-      <Icon size={20} color="#111111" style={{ flexShrink: 0, marginTop: 2 }} />
+      <Icon size={20} color="#131211" style={{ flexShrink: 0, marginTop: 2 }} />
       <div>
         <div style={s.pointTitle}>{title}</div>
         <div style={s.pointDesc}>{desc}</div>
@@ -87,17 +87,17 @@ function Point({ icon: Icon, title, desc }) {
 }
 
 const s = {
-  page: { minHeight: '100vh', background: '#fafafa', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  page: { minHeight: '100vh', background: '#faf9f7', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 },
   card: { background: '#fff', borderRadius: 16, padding: '36px 28px', maxWidth: 480, width: '100%', boxShadow: '0 4px 24px rgba(0,0,0,0.08)' },
   iconRow: { textAlign: 'center', marginBottom: 16 },
-  title: { fontSize: 24, fontWeight: 800, color: '#1c1c1c', textAlign: 'center', margin: '0 0 8px' },
-  subtitle: { color: '#6b6b6b', fontSize: 14, textAlign: 'center', marginBottom: 28, lineHeight: 1.6 },
+  title: { fontSize: 24, fontWeight: 800, color: '#1d1b1a', textAlign: 'center', margin: '0 0 8px' },
+  subtitle: { color: '#6b6763', fontSize: 14, textAlign: 'center', marginBottom: 28, lineHeight: 1.6 },
   points: { display: 'flex', flexDirection: 'column', gap: 20, marginBottom: 28 },
   point: { display: 'flex', gap: 14 },
-  pointTitle: { fontWeight: 700, color: '#1c1c1c', fontSize: 14, marginBottom: 4 },
-  pointDesc: { color: '#6b6b6b', fontSize: 13, lineHeight: 1.6 },
-  checkRow: { display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 24, padding: 16, background: '#fafafa', borderRadius: 10, border: '1px solid #e4e4e4' },
-  checkLabel: { fontSize: 13, color: '#2e2e2e', lineHeight: 1.6, cursor: 'pointer' },
-  btn: { width: '100%', padding: '14px', background: '#111111', color: '#fff', border: 'none', borderRadius: 10, fontSize: 16, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  btnDisabled: { background: '#9a9a9a', cursor: 'not-allowed' },
+  pointTitle: { fontWeight: 700, color: '#1d1b1a', fontSize: 14, marginBottom: 4 },
+  pointDesc: { color: '#6b6763', fontSize: 13, lineHeight: 1.6 },
+  checkRow: { display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 24, padding: 16, background: '#faf9f7', borderRadius: 10, border: '1px solid #e2deda' },
+  checkLabel: { fontSize: 13, color: '#2e2c2a', lineHeight: 1.6, cursor: 'pointer' },
+  btn: { width: '100%', padding: '14px', background: '#131211', color: '#fff', border: 'none', borderRadius: 10, fontSize: 16, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  btnDisabled: { background: '#98938d', cursor: 'not-allowed' },
 };

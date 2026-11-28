@@ -132,7 +132,7 @@ const st = {
   heroStatLabel: { color: 'rgba(255,255,255,0.55)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', marginTop: 5 },
   heroDivider: { width: 1, height: 34, background: 'rgba(255,255,255,0.22)' },
 
-  skeleton: { height: 62, background: '#f2f2f2', borderRadius: radius.sm, margin: '8px 0' },
+  skeleton: { height: 62, background: '#f2f0ed', borderRadius: radius.sm, margin: '8px 0' },
   empty: { color: c.muted, textAlign: 'center', padding: '26px 0', fontSize: 14 },
 
   row: { display: 'flex', alignItems: 'center', gap: 14, padding: '14px 12px', margin: '0 -12px', borderBottom: `1px solid ${c.lineSoft}` },

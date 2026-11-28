@@ -58,14 +58,14 @@ export default function Availability() {
     <Layout title="Availability">
       <Card style={{ marginBottom: 16 }}>
         <SectionHeader title="Weekly Schedule" icon={Clock} />
-        <p style={{ color: '#6b6b6b', fontSize: 13, marginBottom: 20 }}>
+        <p style={{ color: '#6b6763', fontSize: 13, marginBottom: 20 }}>
           Set your working hours. Patients will only see available slots within these times.
         </p>
         {schedule.map((day, i) => (
           <div key={i} style={{ ...s.dayRow, ...(day.isOff ? s.dayOff : {}) }}>
             <div style={s.dayLabel}>
               <input type="checkbox" checked={!day.isOff} onChange={(e) => update(i, 'isOff', !e.target.checked)} style={{ marginRight: 8 }} />
-              <span style={{ fontWeight: 600, color: day.isOff ? '#9a9a9a' : '#1c1c1c', width: 90 }}>{DAYS[i]}</span>
+              <span style={{ fontWeight: 600, color: day.isOff ? '#98938d' : '#1d1b1a', width: 90 }}>{DAYS[i]}</span>
             </div>
             {!day.isOff ? (
               <div style={s.timeRow}>
@@ -89,7 +89,7 @@ export default function Availability() {
                 </div>
               </div>
             ) : (
-              <span style={{ color: '#9a9a9a', fontSize: 13 }}>Day off</span>
+              <span style={{ color: '#98938d', fontSize: 13 }}>Day off</span>
             )}
           </div>
         ))}
@@ -102,12 +102,12 @@ export default function Availability() {
 }
 
 const s = {
-  dayRow: { display: 'flex', alignItems: 'center', gap: 16, padding: '12px 0', borderBottom: '1px solid #f2f2f2', flexWrap: 'wrap' },
+  dayRow: { display: 'flex', alignItems: 'center', gap: 16, padding: '12px 0', borderBottom: '1px solid #f2f0ed', flexWrap: 'wrap' },
   dayOff: { opacity: 0.6 },
   dayLabel: { display: 'flex', alignItems: 'center', width: 120 },
   timeRow: { display: 'flex', gap: 12, flexWrap: 'wrap' },
   timeGroup: { display: 'flex', flexDirection: 'column', gap: 4 },
-  timeLabel: { fontSize: 11, color: '#9a9a9a', fontWeight: 600 },
-  timeInput: { padding: '7px 10px', borderRadius: 7, border: '1.5px solid #e4e4e4', fontSize: 13, outline: 'none' },
-  slotSelect: { padding: '7px 10px', borderRadius: 7, border: '1.5px solid #e4e4e4', fontSize: 13, outline: 'none', background: '#fff' },
+  timeLabel: { fontSize: 11, color: '#98938d', fontWeight: 600 },
+  timeInput: { padding: '7px 10px', borderRadius: 7, border: '1.5px solid #e2deda', fontSize: 13, outline: 'none' },
+  slotSelect: { padding: '7px 10px', borderRadius: 7, border: '1.5px solid #e2deda', fontSize: 13, outline: 'none', background: '#fff' },
 };

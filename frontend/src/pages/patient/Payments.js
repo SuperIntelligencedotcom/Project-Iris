@@ -40,12 +40,12 @@ export default function Payments() {
       {/* Summary */}
       <div style={s.summaryRow}>
         <div style={s.summaryCard}>
-          <CheckCircle size={20} color="#111111" />
+          <CheckCircle size={20} color="#131211" />
           <div style={s.summaryAmt}>${total.toFixed(2)}</div>
           <div style={s.summaryLabel}>Total paid</div>
         </div>
         <div style={s.summaryCard}>
-          <Clock size={20} color="#4a4a4a" />
+          <Clock size={20} color="#4a4744" />
           <div style={s.summaryAmt}>${pending.toFixed(2)}</div>
           <div style={s.summaryLabel}>Outstanding</div>
         </div>
@@ -61,7 +61,7 @@ export default function Payments() {
               <div style={s.payAmt}>{p.currency} {p.amount.toFixed(2)}</div>
               <div style={s.payDate}>{new Date(p.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
               {p.method && <div style={s.payMethod}>{p.method}</div>}
-              {p.insuranceClaimed && <div style={{ ...s.payMethod, color: '#2e2e2e' }}>Insurance claimed</div>}
+              {p.insuranceClaimed && <div style={{ ...s.payMethod, color: '#2e2c2a' }}>Insurance claimed</div>}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
               <Badge label={p.status} color={statusColor[p.status] || 'gray'} />
@@ -96,10 +96,10 @@ export default function Payments() {
             const Icon = m.icon;
             return (
               <div key={m.label} style={s.methodRow}>
-                <Icon size={20} color="#111111" />
+                <Icon size={20} color="#131211" />
                 <div>
-                  <div style={{ fontWeight: 600, color: '#1c1c1c', fontSize: 14 }}>{m.label}</div>
-                  <div style={{ color: '#9a9a9a', fontSize: 12 }}>{m.desc}</div>
+                  <div style={{ fontWeight: 600, color: '#1d1b1a', fontSize: 14 }}>{m.label}</div>
+                  <div style={{ color: '#98938d', fontSize: 12 }}>{m.desc}</div>
                 </div>
               </div>
             );
@@ -111,20 +111,20 @@ export default function Payments() {
 }
 
 function Skeleton() {
-  return <div style={{ height: 60, background: '#f2f2f2', borderRadius: 8, margin: '8px 0' }} />;
+  return <div style={{ height: 60, background: '#f2f0ed', borderRadius: 8, margin: '8px 0' }} />;
 }
 
 const s = {
   summaryRow: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 },
-  summaryCard: { background: '#fff', border: '1px solid #e4e4e4', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 4 },
-  summaryAmt: { fontSize: 24, fontWeight: 800, color: '#1c1c1c' },
-  summaryLabel: { fontSize: 12, color: '#6b6b6b' },
-  empty: { color: '#9a9a9a', textAlign: 'center', padding: '32px 0', fontSize: 14 },
-  payRow: { display: 'flex', alignItems: 'flex-start', gap: 12, padding: '14px 0', borderBottom: '1px solid #f2f2f2' },
-  payAmt: { fontWeight: 700, color: '#1c1c1c', fontSize: 16 },
-  payDate: { color: '#9a9a9a', fontSize: 12, marginTop: 2 },
-  payMethod: { fontSize: 12, color: '#6b6b6b', marginTop: 2, textTransform: 'capitalize' },
-  linkBtn: { background: 'none', border: 'none', color: '#111111', cursor: 'pointer', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4, padding: 0 },
+  summaryCard: { background: '#fff', border: '1px solid #e2deda', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 4 },
+  summaryAmt: { fontSize: 24, fontWeight: 800, color: '#1d1b1a' },
+  summaryLabel: { fontSize: 12, color: '#6b6763' },
+  empty: { color: '#98938d', textAlign: 'center', padding: '32px 0', fontSize: 14 },
+  payRow: { display: 'flex', alignItems: 'flex-start', gap: 12, padding: '14px 0', borderBottom: '1px solid #f2f0ed' },
+  payAmt: { fontWeight: 700, color: '#1d1b1a', fontSize: 16 },
+  payDate: { color: '#98938d', fontSize: 12, marginTop: 2 },
+  payMethod: { fontSize: 12, color: '#6b6763', marginTop: 2, textTransform: 'capitalize' },
+  linkBtn: { background: 'none', border: 'none', color: '#131211', cursor: 'pointer', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4, padding: 0 },
   paymentMethods: { display: 'flex', flexDirection: 'column', gap: 4 },
-  methodRow: { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid #f2f2f2' },
+  methodRow: { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid #f2f0ed' },
 };
