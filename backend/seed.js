@@ -1,12 +1,19 @@
 /**
- * Seed script — creates realistic demo data for all user roles.
- * Run once:  node seed.js
- * Re-run safely (clears and rebuilds every time).
+ * Seed script — builds a full, realistic demo world.
+ *
+ *   node seed.js
+ *
+ * Safe to re-run: it drops and rebuilds everything each time.
+ *
+ * The aim is that EVERY demo account looks lived-in — a doctor logging in
+ * sees a real day's clinic list, and a patient sees their own history,
+ * medicines, bills and results. Core records for the headline accounts are
+ * written by hand so they read like genuine notes; the surrounding breadth
+ * is generated from clinical templates so nothing looks like filler.
  */
 
 require('dotenv').config();
 const { v4: uuidv4 } = require('uuid');
-const jwt = require('jsonwebtoken');
 const {
   sequelize,
   User, PatientProfile, DoctorProfile,
@@ -15,635 +22,1090 @@ const {
   Prescription, Referral, TestResult, Payment,
 } = require('./src/models');
 
-const SECRET = process.env.JWT_SECRET || 'dev_secret';
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const id = () => uuidv4();
-const daysAgo  = (n) => new Date(Date.now() - n * 86400000);
-const daysAhead = (n) => new Date(Date.now() + n * 86400000);
-const dateStr  = (d) => d.toISOString().slice(0, 10);
-const timeStr  = (d) => `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+const DAY = 86400000;
+const daysAgo   = (n) => new Date(Date.now() - n * DAY);
+const daysAhead = (n) => new Date(Date.now() + n * DAY);
+const dateStr   = (d) => d.toISOString().slice(0, 10);
 
-function token(userId, role) {
-  return jwt.sign({ id: userId, role }, SECRET, { expiresIn: '30d' });
+/** A date n days from now, pinned to a given clock time. */
+function at(dayOffset, hour, minute = 0) {
+  const d = new Date(Date.now() + dayOffset * DAY);
+  d.setHours(hour, minute, 0, 0);
+  return d;
 }
 
-// ─── IDs (fixed so relationships work) ──────────────────────────────────────
-const IDS = {
-  // Doctors
-  drAmina:   id(), drKwame: id(), drFatima: id(),
-  // Patients
-  patJames:  id(), patNgozi: id(), patAmara: id(), patKebede: id(),
-  // Admin
-  admin:     id(),
-  // Consultations
-  c1: id(), c2: id(), c3: id(), c4: id(), c5: id(), c6: id(),
-  // Appointments
-  a1: id(), a2: id(), a3: id(), a4: id(), a5: id(), a6: id(), a7: id(), a8: id(),
-  // Prescriptions
-  rx1: id(), rx2: id(), rx3: id(),
-  // Referrals
-  ref1: id(),
-  // Payments
-  pay1: id(), pay2: id(), pay3: id(), pay4: id(),
-  // Test results
-  tr1: id(), tr2: id(),
+/** Tiny deterministic PRNG, so every run produces the same demo world. */
+let _s = 20261128;
+const rnd = () => ((_s = (_s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+const between = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
+
+// ─── Cast ─────────────────────────────────────────────────────────────────────
+
+const DOCTORS = [
+  {
+    key: 'amina', name: 'Dr. Amina Hassan', phone: '+254700000001',
+    email: 'amina.hassan@telemedicine.demo', role: 'doctor', language: 'en',
+    specialization: 'General Practice & Family Medicine',
+    qualifications: 'MBChB (University of Nairobi), Diploma in Family Medicine (KEMRI), Certificate in Telemedicine (WHO)',
+    registrationNo: 'KE-MED-14872', experience: 11, fee: 15,
+    languages: 'English, Swahili', rating: 4.8, totalConsults: 342,
+    bio: 'Family physician with over a decade in primary care across rural and urban Kenya. Special interest in maternal health and chronic disease management.',
+    hours: { start: '08:00', end: '17:00', slot: 30, saturday: true },
+  },
+  {
+    key: 'kwame', name: 'Dr. Kwame Mensah', phone: '+233200000002',
+    email: 'kwame.mensah@telemedicine.demo', role: 'doctor', language: 'en',
+    specialization: 'Internal Medicine & Cardiology',
+    qualifications: 'MBChB (University of Ghana), MRCP (London), Fellowship in Cardiology (South Africa)',
+    registrationNo: 'GH-MED-00291', experience: 17, fee: 25,
+    languages: 'English, Twi', rating: 4.9, totalConsults: 589,
+    bio: 'Internist and cardiologist in Accra, with posts across West Africa and the United Kingdom. Focus on hypertension, heart failure and preventive cardiology.',
+    hours: { start: '09:00', end: '18:00', slot: 30 },
+  },
+  {
+    key: 'fatima', name: 'Fatima Ibrahim', phone: '+234800000003',
+    email: 'fatima.ibrahim@telemedicine.demo', role: 'nurse', language: 'en',
+    specialization: 'Paediatric Nursing & Child Health',
+    qualifications: 'BNSc (University of Lagos), MSc Paediatric Nursing (UCH Ibadan), Registered Nurse — NMCN',
+    registrationNo: 'NG-NRS-07741', experience: 8, fee: 10,
+    languages: 'English, Hausa, Fulfulde', rating: 4.7, totalConsults: 215,
+    bio: 'Registered paediatric nurse with extensive experience in child health and immunisation programmes across northern Nigeria.',
+    hours: { start: '07:30', end: '15:30', slot: 20 },
+  },
+  {
+    key: 'thandiwe', name: 'Dr. Thandiwe Nkosi', phone: '+27820000004',
+    email: 'thandiwe.nkosi@telemedicine.demo', role: 'doctor', language: 'en',
+    specialization: 'Obstetrics & Gynaecology',
+    qualifications: 'MBBCh (University of the Witwatersrand), FCOG (SA), Diploma in Maternal & Child Health',
+    registrationNo: 'ZA-MED-55104', experience: 14, fee: 22,
+    languages: 'English, isiZulu, Sesotho', rating: 4.9, totalConsults: 476,
+    bio: 'Obstetrician and gynaecologist in Johannesburg. Runs a remote antenatal service for women far from a maternity unit.',
+    hours: { start: '08:30', end: '16:30', slot: 30, saturday: true },
+  },
+  {
+    key: 'samuel', name: 'Dr. Samuel Okeke', phone: '+234810000005',
+    email: 'samuel.okeke@telemedicine.demo', role: 'doctor', language: 'en',
+    specialization: 'Dermatology',
+    qualifications: 'MBBS (University of Nigeria), FMCP Dermatology, Fellowship in Tropical Dermatology',
+    registrationNo: 'NG-MED-30918', experience: 9, fee: 18,
+    languages: 'English, Igbo', rating: 4.6, totalConsults: 288,
+    bio: 'Dermatologist in Enugu. Much of his work is photo-based review of skin conditions for patients with no specialist nearby.',
+    hours: { start: '10:00', end: '18:00', slot: 20 },
+  },
+  {
+    key: 'yonas', name: 'Dr. Yonas Tesfaye', phone: '+251911000006',
+    email: 'yonas.tesfaye@telemedicine.demo', role: 'doctor', language: 'am',
+    specialization: 'Psychiatry & Mental Health',
+    qualifications: 'MD (Addis Ababa University), Specialty Certificate in Psychiatry, MSc Global Mental Health (KCL)',
+    registrationNo: 'ET-MED-11227', experience: 12, fee: 20,
+    languages: 'Amharic, English, Oromo', rating: 4.8, totalConsults: 331,
+    bio: 'Psychiatrist in Addis Ababa working on access to mental health care outside the capital. Interest in anxiety, depression and perinatal mental health.',
+    hours: { start: '09:00', end: '17:00', slot: 45 },
+  },
+  // Awaiting approval — gives the admin panel something real to act on
+  {
+    key: 'lerato', name: 'Dr. Lerato Molefe', phone: '+27830000007',
+    email: 'lerato.molefe@telemedicine.demo', role: 'doctor', language: 'en',
+    credentialStatus: 'pending',
+    specialization: 'Paediatrics',
+    qualifications: 'MBChB (University of Cape Town), DCH (SA)',
+    registrationNo: 'ZA-MED-61882', experience: 6, fee: 16,
+    languages: 'English, Setswana', rating: 0, totalConsults: 0,
+    bio: 'Paediatrician in Mahikeng. Application submitted — awaiting credential review.',
+    hours: { start: '08:00', end: '16:00', slot: 30 },
+  },
+  {
+    key: 'joseph', name: 'Joseph Kamau', phone: '+254722000008',
+    email: 'joseph.kamau@telemedicine.demo', role: 'health_worker', language: 'sw',
+    credentialStatus: 'pending',
+    specialization: 'Community Health',
+    qualifications: 'Certificate in Community Health (Kenya Medical Training College)',
+    registrationNo: 'KE-CHW-20394', experience: 5, fee: 5,
+    languages: 'Swahili, English', rating: 0, totalConsults: 0,
+    bio: 'Community health worker in Kisumu County supporting households with follow-up and medication reminders. Awaiting approval.',
+    hours: { start: '08:00', end: '16:00', slot: 20 },
+  },
+];
+
+const PATIENTS = [
+  {
+    key: 'james', name: 'James Mwangi', phone: '+254712000001', email: 'james.mwangi@demo.com',
+    language: 'en', dob: '1985-03-14', gender: 'Male',
+    address: '14 Ngong Road, Nairobi, Kenya',
+    emergencyContact: 'Grace Mwangi (Wife)', emergencyPhone: '+254712000011',
+    bloodType: 'O+',
+    allergies: 'Penicillin — causes hives and facial swelling',
+    existingConditions: 'Hypertension (diagnosed 2019), Type 2 Diabetes (diagnosed 2021)',
+    currentMedications: 'Amlodipine 5mg once daily, Metformin 500mg twice daily with meals, Aspirin 75mg once daily',
+    previousOperations: 'Appendectomy (2010, Kenyatta National Hospital)',
+    relevantHistory: 'Father died of stroke aged 61. Family history of cardiovascular disease. Non-smoker. Occasional alcohol. Office-based work, limited exercise.',
+    insuranceProvider: 'NHIF', insuranceNumber: 'NHIF-KE-002847162',
+    nearestHospital: 'Kenyatta National Hospital, Nairobi',
+    lat: -1.3014, lng: 36.8073,
+    theme: 'cardiometabolic', doctor: 'amina',
+  },
+  {
+    key: 'ngozi', name: 'Ngozi Obi', phone: '+234812000002', email: 'ngozi.obi@demo.com',
+    language: 'en', dob: '1993-07-22', gender: 'Female',
+    address: '8 Allen Avenue, Ikeja, Lagos, Nigeria',
+    emergencyContact: 'Chidi Obi (Husband)', emergencyPhone: '+234812000012',
+    bloodType: 'A+',
+    allergies: 'None known',
+    existingConditions: 'Asthma (mild persistent, diagnosed 2015), Iron deficiency anaemia',
+    currentMedications: 'Salbutamol inhaler as needed, Beclometasone inhaler 200mcg twice daily, Ferrous sulphate 200mg once daily',
+    previousOperations: 'Caesarean section (2020, Lagos University Teaching Hospital)',
+    relevantHistory: 'Non-smoker. No alcohol. Walks regularly. Two children. First pregnancy uncomplicated, second by elective caesarean.',
+    insuranceProvider: 'AXA Mansard', insuranceNumber: 'AXA-NG-77334421',
+    nearestHospital: 'Lagos University Teaching Hospital (LUTH)',
+    lat: 6.5244, lng: 3.3792,
+    theme: 'respiratory', doctor: 'kwame',
+  },
+  {
+    key: 'amara', name: 'Amara Diallo', phone: '+224622000003', email: 'amara.diallo@demo.com',
+    language: 'fr', dob: '1978-11-05', gender: 'Male',
+    address: 'Quartier Résidentiel, Conakry, Guinea',
+    emergencyContact: 'Mariama Diallo (Sister)', emergencyPhone: '+224622000013',
+    bloodType: 'B+',
+    allergies: 'Sulfonamides (rash), Ibuprofen (gastric upset)',
+    existingConditions: 'Chronic lower back pain — L4/L5 disc herniation confirmed on MRI 2022',
+    currentMedications: 'Paracetamol 1g as needed, Diclofenac gel topically',
+    previousOperations: 'None',
+    relevantHistory: 'Manual labourer, lifts heavy loads daily. Back pain significantly limits mobility. No family history of serious illness.',
+    nearestHospital: 'Hôpital National Ignace Deen, Conakry',
+    lat: 9.5370, lng: -13.6773,
+    theme: 'musculoskeletal', doctor: 'amina',
+  },
+  {
+    key: 'kebede', name: 'Kebede Alemu', phone: '+251912000004', email: 'kebede.alemu@demo.com',
+    language: 'am', dob: '2001-04-18', gender: 'Male',
+    address: 'Bole Sub-city, Addis Ababa, Ethiopia',
+    emergencyContact: 'Tigist Alemu (Mother)', emergencyPhone: '+251912000044',
+    bloodType: 'AB-',
+    allergies: 'None known',
+    existingConditions: 'None',
+    currentMedications: 'None',
+    previousOperations: 'None',
+    relevantHistory: 'University student, third year engineering. Active and otherwise healthy. Lives in shared accommodation.',
+    nearestHospital: 'Black Lion Hospital, Addis Ababa',
+    lat: 9.0107, lng: 38.7637,
+    theme: 'acuteInfection', doctor: 'fatima',
+  },
+  {
+    key: 'grace', name: 'Grace Achieng', phone: '+254733000005', email: 'grace.achieng@demo.com',
+    language: 'sw', dob: '1997-01-30', gender: 'Female',
+    address: 'Kondele, Kisumu, Kenya',
+    emergencyContact: 'Peter Achieng (Husband)', emergencyPhone: '+254733000015',
+    bloodType: 'O-',
+    allergies: 'None known',
+    existingConditions: 'Pregnant — 26 weeks, first pregnancy. Mild iron deficiency.',
+    currentMedications: 'Folic acid 5mg once daily, Ferrous sulphate 200mg once daily, Calcium supplement',
+    previousOperations: 'None',
+    relevantHistory: 'First pregnancy, planned. Nearest maternity unit is 40km away, which makes remote antenatal checks valuable. Non-smoker.',
+    insuranceProvider: 'NHIF', insuranceNumber: 'NHIF-KE-004471209',
+    nearestHospital: 'Jaramogi Oginga Odinga Teaching & Referral Hospital, Kisumu',
+    lat: -0.0917, lng: 34.7680,
+    theme: 'antenatal', doctor: 'thandiwe',
+  },
+  {
+    key: 'tunde', name: 'Tunde Bakare', phone: '+234805000006', email: 'tunde.bakare@demo.com',
+    language: 'yo', dob: '1971-09-12', gender: 'Male',
+    address: '22 Adeniyi Jones, Ikeja, Lagos, Nigeria',
+    emergencyContact: 'Folake Bakare (Wife)', emergencyPhone: '+234805000016',
+    bloodType: 'A-',
+    allergies: 'Topical neomycin (contact dermatitis)',
+    existingConditions: 'Chronic plaque psoriasis (since 2009), affecting elbows, knees and scalp',
+    currentMedications: 'Betamethasone/calcipotriol ointment once daily, Emollient twice daily',
+    previousOperations: 'Inguinal hernia repair (2016)',
+    relevantHistory: 'Teacher. Flares linked to stress and the dry season. No joint symptoms. Father also had psoriasis.',
+    insuranceProvider: 'Hygeia HMO', insuranceNumber: 'HYG-NG-55120934',
+    nearestHospital: 'Lagos State University Teaching Hospital (LASUTH)',
+    lat: 6.6018, lng: 3.3515,
+    theme: 'dermatology', doctor: 'samuel',
+  },
+  {
+    key: 'sibongile', name: 'Sibongile Dube', phone: '+27815000007', email: 'sibongile.dube@demo.com',
+    language: 'en', dob: '1989-06-03', gender: 'Female',
+    address: 'Soweto, Johannesburg, South Africa',
+    emergencyContact: 'Nomsa Dube (Mother)', emergencyPhone: '+27815000017',
+    bloodType: 'B-',
+    allergies: 'Codeine (nausea and drowsiness)',
+    existingConditions: 'Generalised anxiety disorder (diagnosed 2023), Migraine with aura',
+    currentMedications: 'Sertraline 50mg once daily, Sumatriptan 50mg as needed for migraine',
+    previousOperations: 'None',
+    relevantHistory: 'Works shifts in a call centre. Sleep is irregular, which worsens both the anxiety and the migraines. Attends talking therapy fortnightly. No alcohol.',
+    insuranceProvider: 'Discovery Health', insuranceNumber: 'DH-ZA-88211470',
+    nearestHospital: 'Chris Hani Baragwanath Academic Hospital',
+    lat: -26.2485, lng: 27.8540,
+    theme: 'mentalHealth', doctor: 'yonas',
+  },
+  {
+    key: 'moussa', name: 'Moussa Traoré', phone: '+22376000008', email: 'moussa.traore@demo.com',
+    language: 'fr', dob: '1963-02-21', gender: 'Male',
+    address: 'Badalabougou, Bamako, Mali',
+    emergencyContact: 'Fatoumata Traoré (Daughter)', emergencyPhone: '+22376000018',
+    bloodType: 'O+',
+    allergies: 'None known',
+    existingConditions: 'COPD (moderate, diagnosed 2018). Ex-smoker, 30 pack-years, stopped 2019.',
+    currentMedications: 'Tiotropium inhaler 18mcg once daily, Salbutamol inhaler as needed',
+    previousOperations: 'Cataract extraction, right eye (2021)',
+    relevantHistory: 'Retired driver. Breathless on walking 100 metres or climbing stairs. Two chest infections last year. Lives with his daughter.',
+    nearestHospital: 'Hôpital du Point G, Bamako',
+    lat: 12.6392, lng: -8.0029,
+    theme: 'respiratoryChronic', doctor: 'kwame',
+  },
+  {
+    key: 'hawa', name: 'Hawa Sesay', phone: '+23276000009', email: 'hawa.sesay@demo.com',
+    language: 'en', dob: '2017-08-09', gender: 'Female',
+    address: 'Wilkinson Road, Freetown, Sierra Leone',
+    emergencyContact: 'Isatu Sesay (Mother) — account held by guardian', emergencyPhone: '+23276000019',
+    bloodType: 'A+',
+    allergies: 'None known',
+    existingConditions: 'Childhood asthma (diagnosed 2022). Otherwise well, immunisations up to date.',
+    currentMedications: 'Salbutamol inhaler with spacer as needed',
+    previousOperations: 'None',
+    relevantHistory: 'Aged 8. Account managed by her mother, Isatu. Cough worse at night and after running. Attends primary school. No hospital admissions.',
+    nearestHospital: 'Ola During Children’s Hospital, Freetown',
+    lat: 8.4657, lng: -13.2317,
+    theme: 'paediatric', doctor: 'fatima',
+  },
+  {
+    key: 'chipo', name: 'Chipo Banda', phone: '+260977000010', email: 'chipo.banda@demo.com',
+    language: 'en', dob: '1980-12-17', gender: 'Female',
+    address: 'Kabulonga, Lusaka, Zambia',
+    emergencyContact: 'Mwila Banda (Brother)', emergencyPhone: '+260977000020',
+    bloodType: 'AB+',
+    allergies: 'None known',
+    existingConditions: 'Hypothyroidism (diagnosed 2020)',
+    currentMedications: 'Levothyroxine 75mcg once daily before breakfast',
+    previousOperations: 'Caesarean section (2012)',
+    relevantHistory: 'Accountant. Tiredness and weight gain were the first signs. Takes the tablet on an empty stomach as advised. One child.',
+    insuranceProvider: 'Madison Health', insuranceNumber: 'MAD-ZM-30094122',
+    nearestHospital: 'University Teaching Hospital, Lusaka',
+    lat: -15.4067, lng: 28.3228,
+    theme: 'endocrine', doctor: 'amina',
+  },
+];
+
+// ─── Clinical templates ───────────────────────────────────────────────────────
+// Each theme gives coherent reasons, notes and medicines, so a generated
+// record still reads like something a clinician actually wrote.
+
+const THEMES = {
+  cardiometabolic: {
+    reasons: [
+      'Monthly blood pressure and diabetes review',
+      'Blood pressure higher than usual at home',
+      'Review of HbA1c result',
+      'Repeat prescription and medication check',
+    ],
+    symptoms: [
+      'Home readings around 158/94 this week. Mild dizziness on standing in the mornings.',
+      'Some morning headaches. No chest pain or visual change.',
+      'Feeling generally well. Occasional tingling in both feet.',
+      'Blood sugar before breakfast has been 7 to 8 mmol/L.',
+    ],
+    findings: [
+      'BP 142/88 mmHg seated. Heart rate 76 regular. No ankle swelling. Feet warm with intact pulses.',
+      'BP 136/84 mmHg. Weight stable. No peripheral oedema. Fundi show no retinopathy.',
+    ],
+    diagnosis: [
+      'Hypertension — adequately controlled on current treatment\nType 2 Diabetes — glycaemic control acceptable',
+      'Hypertension — above target, dose adjustment required\nType 2 Diabetes — stable',
+    ],
+    plan: [
+      'Continue Amlodipine 5mg and Metformin 500mg twice daily. Home blood pressure twice daily for two weeks. Reduce added salt. Walk 30 minutes, five days a week.',
+      'Increase Amlodipine to 10mg once daily. Repeat HbA1c in three months. Review in four weeks with a written record of readings.',
+    ],
+    notes: [
+      'Takes medication reliably. Understands his conditions well. Cardiovascular risk discussed, including his father’s stroke.',
+      'Readings brought to the consultation. Advised which symptoms mean he should be seen the same day.',
+    ],
+    meds: [
+      [{ name: 'Amlodipine', dose: '5mg', frequency: 'Once daily in the morning', duration: '3 months', quantity: '90 tablets' },
+       { name: 'Metformin', dose: '500mg', frequency: 'Twice daily with meals', duration: '3 months', quantity: '180 tablets' },
+       { name: 'Aspirin', dose: '75mg', frequency: 'Once daily with food', duration: '3 months', quantity: '90 tablets' }],
+      [{ name: 'Amlodipine', dose: '10mg', frequency: 'Once daily in the morning', duration: '3 months', quantity: '90 tablets' },
+       { name: 'Metformin', dose: '500mg', frequency: 'Twice daily with meals', duration: '3 months', quantity: '180 tablets' }],
+    ],
+    instructions: 'Take the blood pressure tablet at the same time each morning. Take Metformin with breakfast and with your evening meal — never on an empty stomach. Drink water through the day. Come back sooner if you get chest pain, bad headaches or blurred vision.',
+    tests: [
+      { testName: 'HbA1c (Glycated Haemoglobin)', result: 'HbA1c 7.4% (57 mmol/mol). Target below 7.0% (53 mmol/mol). Improved from 8.1% three months ago. Continue current treatment and lifestyle measures.' },
+      { testName: 'Urea & Electrolytes', result: 'Sodium 139 mmol/L. Potassium 4.2 mmol/L. Creatinine 86 µmol/L. eGFR 88 ml/min. Kidney function normal — safe to continue Metformin.' },
+      { testName: 'Lipid Profile', result: 'Total cholesterol 5.4 mmol/L. LDL 3.3 mmol/L. HDL 1.1 mmol/L. Triglycerides 1.9 mmol/L. LDL above target for his risk — consider a statin.' },
+    ],
+  },
+
+  respiratory: {
+    reasons: ['Worsening asthma symptoms', 'Chest tightness and breathlessness', 'Inhaler technique review', 'Palpitations and breathlessness'],
+    symptoms: [
+      'Using the reliever inhaler more than three times a day for three days. Chest tight, worse in the evening.',
+      'Breathless walking up the stairs. Night-time cough waking her twice.',
+      'Episodes of the heart racing, three or four a day, lasting ten to fifteen minutes.',
+    ],
+    findings: [
+      'Speaking in full sentences. Respiratory rate 20. Mild expiratory wheeze both sides. Oxygen saturation 96% on air.',
+      'Heart rate 88 and irregular. BP 118/76. Chest clear today. No ankle swelling. Thyroid not enlarged.',
+    ],
+    diagnosis: [
+      'Asthma — poorly controlled, preventer treatment needs stepping up',
+      'Paroxysmal atrial fibrillation — suspected, needs ECG confirmation\nAsthma — currently stable',
+    ],
+    plan: [
+      'Start Beclometasone 200mcg twice daily as a preventer. Continue Salbutamol for relief only. Inhaler technique checked with a spacer. Written asthma action plan given. Review in two weeks.',
+      'Urgent ECG at the nearest facility. Echocardiogram and 24-hour monitor arranged. Avoid caffeine. Refer to cardiology if confirmed.',
+    ],
+    notes: [
+      'Technique was the main problem — she was not shaking the inhaler or holding her breath afterwards. Demonstrated and practised together on the call.',
+      'Anxious about the symptoms. Explained what atrial fibrillation is. Advised to attend emergency care for chest pain or fainting.',
+    ],
+    meds: [
+      [{ name: 'Beclometasone inhaler', dose: '200mcg', frequency: 'Two puffs twice daily, morning and night', duration: '3 months', quantity: '1 inhaler (200 doses)' },
+       { name: 'Salbutamol inhaler', dose: '100mcg', frequency: 'Two puffs when wheezy — relief only', duration: '3 months', quantity: '1 inhaler' }],
+      [{ name: 'Salbutamol inhaler', dose: '100mcg', frequency: 'Two puffs up to four times daily when needed', duration: '2 months', quantity: '1 inhaler' }],
+    ],
+    instructions: 'Use the brown preventer inhaler every morning and every night, even on good days — it is what keeps the attacks away. The blue one is only for when you are wheezy. Rinse your mouth after the brown inhaler. If you need the blue inhaler more than three times a week, contact us.',
+    tests: [
+      { testName: 'ECG Report', result: 'Irregularly irregular rhythm, rate 88 bpm. P waves absent. Narrow QRS. Consistent with atrial fibrillation. No acute ischaemic change. QTc 420ms. Outpatient cardiology review recommended.' },
+      { testName: 'Peak Flow Diary (2 weeks)', result: 'Best 390 L/min, worst 280 L/min. Morning dip of 22% — significant variability, in keeping with inadequately controlled asthma. Improving since the preventer was started.' },
+      { testName: 'Full Blood Count', result: 'Haemoglobin 10.8 g/dL (low). MCV 76 fL (low). Ferritin 9 µg/L (low). Iron deficiency anaemia — continue iron and recheck in eight weeks.' },
+    ],
+  },
+
+  musculoskeletal: {
+    reasons: ['Lower back pain flare-up', 'Back pain with leg symptoms', 'Physiotherapy progress review'],
+    symptoms: [
+      'Pain came on again yesterday lifting at work. Shoots down the left leg to the calf. Hard to stand up from sitting.',
+      'Pain much better than last month. Can walk twenty minutes. Still some tingling in the left foot.',
+    ],
+    findings: [
+      'Visible difficulty changing position. Straight leg raise positive at 40° on the left. Lumbar flexion reduced. No saddle numbness. Bladder and bowel normal.',
+      'Moving more freely. Straight leg raise now 70° on the left. Power and reflexes normal in both legs.',
+    ],
+    diagnosis: [
+      'Lumbar disc herniation L4/L5 with left-sided sciatica — acute flare',
+      'Lumbar disc herniation L4/L5 — improving with conservative treatment',
+    ],
+    plan: [
+      'Relative rest for three to five days, then gentle movement. Paracetamol 1g four times daily. Diclofenac 50mg twice daily with food for five days. Physiotherapy referral. Avoid heavy lifting. Return immediately if bladder or bowel control changes.',
+      'Continue physiotherapy exercises daily. Reduce painkillers as able. Discussed lifting technique and lighter duties at work.',
+    ],
+    notes: [
+      'The 2022 MRI was reviewed and fits the current picture. Explained that most disc problems settle with conservative care over six to eight weeks. Red flags spelled out clearly.',
+      'Good progress. Genuinely reassured. Work is the main obstacle — a letter was offered for lighter duties.',
+    ],
+    meds: [
+      [{ name: 'Paracetamol', dose: '1000mg (1g)', frequency: 'Four times daily, every six hours', duration: '7 days', quantity: '28 tablets' },
+       { name: 'Diclofenac', dose: '50mg', frequency: 'Twice daily with food', duration: '5 days', quantity: '10 tablets' },
+       { name: 'Diclofenac gel 1%', dose: 'Thin layer to the painful area', frequency: 'Three times daily', duration: '10 days', quantity: '1 tube (50g)' }],
+    ],
+    instructions: 'Always take Diclofenac with food to protect your stomach. Do not take more than four Paracetamol doses in 24 hours. Stop the Diclofenac and contact us if you get stomach pain. Keep moving gently — complete bed rest makes back pain worse, not better.',
+    tests: [
+      { testName: 'Lumbar Spine MRI (2022, re-reviewed)', result: 'Posterolateral disc herniation at L4/L5 with impingement of the left L5 nerve root. No spinal cord compression. No bony destruction. Findings unchanged and consistent with current symptoms.' },
+    ],
+  },
+
+  acuteInfection: {
+    reasons: ['Sore throat and fever for five days', 'Fatigue and neck swelling', 'Follow-up after throat infection'],
+    symptoms: [
+      'Sore throat getting worse. Temperature 38.2°C. Very tired. Slight swelling at the sides of the neck. No cough.',
+      'Throat much better. Energy still low but improving. No fever for three days.',
+    ],
+    findings: [
+      'Temperature 38.1°C. Tonsils enlarged with exudate both sides. Tender neck glands. Chest clear. No rash.',
+      'Temperature normal. Throat settled. Glands smaller. Looks well.',
+    ],
+    diagnosis: ['Acute bacterial tonsillitis', 'Resolving tonsillitis — recovering as expected'],
+    plan: [
+      'Amoxicillin 500mg three times daily for seven days. Paracetamol for pain and fever. Plenty of fluids. Rest. Return if swallowing becomes difficult, breathing changes or the fever persists beyond 48 hours on treatment.',
+      'No further antibiotics needed. Expect energy to return over the next week or two. Return if the fever comes back.',
+    ],
+    notes: [
+      'Student living in shared accommodation. Advised not to share cups or utensils. Reassured about recovery time.',
+      'Completed the full course of antibiotics. Advised that tiredness after an infection is normal and settles.',
+    ],
+    meds: [
+      [{ name: 'Amoxicillin', dose: '500mg', frequency: 'Three times daily', duration: '7 days', quantity: '21 capsules' },
+       { name: 'Paracetamol', dose: '500mg', frequency: 'Two tablets up to four times daily when needed', duration: '7 days', quantity: '32 tablets' }],
+    ],
+    instructions: 'Finish every single antibiotic capsule, even once you feel better — stopping early lets the infection come back. Take Paracetamol for pain and fever. Drink plenty of water. Come back the same day if you cannot swallow fluids.',
+    tests: [
+      { testName: 'Throat Swab (Culture)', result: 'Group A Streptococcus isolated. Sensitive to penicillin, amoxicillin and erythromycin. Resistant to none of the agents tested.' },
+      { testName: 'Full Blood Count', result: 'White cells 13.9 ×10⁹/L (raised), neutrophils 10.1 ×10⁹/L. Haemoglobin 14.2 g/dL. Platelets normal. Picture of a bacterial infection.' },
+    ],
+  },
+
+  antenatal: {
+    reasons: ['Routine antenatal check — 26 weeks', 'Antenatal review and iron result', 'Swollen ankles in pregnancy'],
+    symptoms: [
+      'Baby moving well. Some ankle swelling at the end of the day. Occasional heartburn after meals.',
+      'Feeling tired but well. No bleeding, no fluid loss, no headaches or visual change.',
+    ],
+    findings: [
+      'BP 112/70 mmHg. Fundal height 26cm, appropriate for dates. Fetal heart heard, 144 bpm. Urine dipstick clear of protein. Mild ankle oedema, pitting.',
+      'BP 118/74 mmHg. Fundal height 30cm. Fetal heart 150 bpm. No protein in the urine. Weight gain appropriate.',
+    ],
+    diagnosis: [
+      'Normal single pregnancy at 26 weeks\nMild iron deficiency anaemia of pregnancy\nPhysiological ankle oedema',
+      'Normal single pregnancy at 30 weeks — progressing well',
+    ],
+    plan: [
+      'Continue folic acid, iron and calcium. Rest with the legs raised for ankle swelling. Next check in four weeks, or sooner if needed. Growth scan arranged at the district hospital. Glucose tolerance test at 28 weeks.',
+      'Continue current supplements. Repeat haemoglobin at 34 weeks. Birth plan discussed — she will travel to Kisumu at 38 weeks given the 40km distance.',
+    ],
+    notes: [
+      'Danger signs gone through carefully and written down: bleeding, severe headache, blurred vision, reduced movements, fluid loss. She can repeat them back. Travel time to the maternity unit is the main risk and was planned around.',
+      'First pregnancy and understandably anxious. Time spent on what to expect in the third trimester. Partner joined the second half of the call.',
+    ],
+    meds: [
+      [{ name: 'Folic acid', dose: '5mg', frequency: 'Once daily', duration: 'Until delivery', quantity: '90 tablets' },
+       { name: 'Ferrous sulphate', dose: '200mg', frequency: 'Once daily after food', duration: '3 months', quantity: '90 tablets' },
+       { name: 'Calcium carbonate', dose: '500mg', frequency: 'Twice daily', duration: '3 months', quantity: '180 tablets' }],
+    ],
+    instructions: 'Take the iron tablet after food — it can upset an empty stomach, and it will darken your stools, which is harmless. Do not take iron and calcium at the same time; leave two hours between them. Go to hospital straight away for bleeding, severe headache, blurred vision or if the baby stops moving as usual.',
+    tests: [
+      { testName: 'Haemoglobin (Antenatal)', result: 'Haemoglobin 10.4 g/dL. Mild anaemia of pregnancy. Continue iron supplementation and recheck at 34 weeks.' },
+      { testName: 'Obstetric Ultrasound — 26 weeks', result: 'Single live fetus, cephalic. Estimated fetal weight 890g, on the 52nd centile. Anterior placenta, clear of the cervix. Normal amniotic fluid. Anatomy normal. Dates confirmed.' },
+      { testName: 'Glucose Tolerance Test (28 weeks)', result: 'Fasting glucose 4.4 mmol/L. Two-hour glucose 6.1 mmol/L. No gestational diabetes.' },
+    ],
+  },
+
+  dermatology: {
+    reasons: ['Psoriasis flare on elbows and scalp', 'Skin review — photographs sent', 'Repeat ointment and review'],
+    symptoms: [
+      'Plaques spreading on both elbows and the scalp. Itchy and flaking. Worse since the dry season started.',
+      'Much flatter than six weeks ago. Scalp still scaly. No joint pain or swelling.',
+    ],
+    findings: [
+      'Photographs reviewed. Well-demarcated raised plaques with silvery scale on both elbows, both knees and the scalp margin. Roughly 6% of body surface. Nails show fine pitting. No joint swelling.',
+      'Plaques flatter and paler. Scale much reduced. Scalp margin still involved. No new sites.',
+    ],
+    diagnosis: [
+      'Chronic plaque psoriasis — moderate flare',
+      'Chronic plaque psoriasis — responding well to topical treatment',
+    ],
+    plan: [
+      'Betamethasone with calcipotriol ointment once daily to the body plaques for four weeks. Coal tar shampoo twice weekly for the scalp. Thick emollient twice daily and after washing. Photographs in four weeks. Refer if no response.',
+      'Reduce the steroid-containing ointment to alternate days now that it has settled. Continue emollient indefinitely. Return at the first sign of a flare rather than waiting.',
+    ],
+    notes: [
+      'Flares track with stress and dry weather. Nail pitting noted and explained. Specifically screened for joint symptoms — none. Photo review works well for him and saves a 90-minute journey.',
+      'Pleased with progress. Explained that psoriasis is controlled rather than cured, and that emollients do much of the work.',
+    ],
+    meds: [
+      [{ name: 'Betamethasone / calcipotriol ointment', dose: 'Thin layer to plaques', frequency: 'Once daily for 4 weeks', duration: '4 weeks', quantity: '1 tube (60g)' },
+       { name: 'Coal tar shampoo 2%', dose: 'Massage in, leave 5 minutes', frequency: 'Twice weekly', duration: '2 months', quantity: '1 bottle (250ml)' },
+       { name: 'Emollient cream', dose: 'Apply generously', frequency: 'Twice daily and after washing', duration: 'Ongoing', quantity: '2 tubs (500g)' }],
+    ],
+    instructions: 'Use the ointment only on the raised patches, in a thin layer, once a day for four weeks — then stop and tell us how it looks. The moisturiser is the part you keep doing forever; use it generously, especially after washing. Send photographs in four weeks in the same light so we can compare properly.',
+    tests: [
+      { testName: 'Clinical Photographs — elbows, knees, scalp', result: 'Six images reviewed. Baseline surface area about 6%. Plaques well-demarcated with silvery scale. Images stored for comparison at the next review.' },
+    ],
+  },
+
+  mentalHealth: {
+    reasons: ['Anxiety review and medication check', 'Migraine frequency increasing', 'Follow-up — sleep and mood'],
+    symptoms: [
+      'Anxiety better than three months ago but still bad before night shifts. Sleeping about five hours. Three migraines last month.',
+      'Mood steadier. Fewer panic episodes — two this month, down from eight. Sumatriptan works when taken early.',
+    ],
+    findings: [
+      'Settled and engaged throughout. Speech normal. No thoughts of self-harm — asked directly. Sleep remains the weakest point. GAD-7 score 9, down from 16.',
+      'Brighter in mood and manner. GAD-7 score 6. No red flags. Neurological examination normal.',
+    ],
+    diagnosis: [
+      'Generalised anxiety disorder — improving on treatment\nMigraine with aura — frequency linked to shift work and sleep',
+      'Generalised anxiety disorder — good response, continue treatment\nMigraine with aura — fewer attacks',
+    ],
+    plan: [
+      'Continue Sertraline 50mg daily. Continue fortnightly talking therapy. Sleep plan agreed: fixed wake time, no screens in the last hour, and no caffeine after midday. Migraine diary to find the triggers. Review in six weeks.',
+      'Continue Sertraline at the current dose for at least six more months. Keep Sumatriptan for attacks — take it at the first sign. Discussed requesting a more regular shift pattern.',
+    ],
+    notes: [
+      'Shift work is the thread running through both problems. Asked directly about self-harm — none. Knows how to reach the crisis line. Finds video appointments easier than travelling to a clinic.',
+      'Real progress over six months. Explained why stopping an antidepressant early tends to bring symptoms back.',
+    ],
+    meds: [
+      [{ name: 'Sertraline', dose: '50mg', frequency: 'Once daily in the morning', duration: '3 months', quantity: '90 tablets' },
+       { name: 'Sumatriptan', dose: '50mg', frequency: 'One tablet at the onset of a migraine, repeat once after 2 hours if needed', duration: '3 months', quantity: '12 tablets' }],
+    ],
+    instructions: 'Take Sertraline every morning, with or without food. Do not stop it suddenly, even when you feel well — speak to us first. Take the migraine tablet at the very first sign of an attack; it works far less well once the headache is established. Do not use it more than ten days in a month.',
+    tests: [
+      { testName: 'GAD-7 Anxiety Questionnaire', result: 'Score 9 of 21 — mild to moderate anxiety. Down from 16 (moderate to severe) six months ago. Clinically meaningful improvement.' },
+      { testName: 'Thyroid Function Tests', result: 'TSH 2.1 mIU/L. Free T4 14.8 pmol/L. Normal — thyroid disease excluded as a cause of the anxiety symptoms.' },
+    ],
+  },
+
+  respiratoryChronic: {
+    reasons: ['COPD review', 'Breathlessness worse than usual', 'Chest infection follow-up'],
+    symptoms: [
+      'Breathless after about 100 metres. Cough most mornings with clear phlegm. No fever. Sleeping flat without trouble.',
+      'Breathing back to his usual after the course of antibiotics. Using the blue inhaler twice a day.',
+    ],
+    findings: [
+      'Speaking in short sentences. Respiratory rate 22. Barrel-shaped chest. Reduced air entry at both bases with scattered wheeze. Oxygen saturation 93% on air. No ankle swelling.',
+      'Oxygen saturation 95%. Chest clearer. No wheeze today. Walks across the room without distress.',
+    ],
+    diagnosis: [
+      'COPD — moderate, stable between exacerbations',
+      'COPD — recovered from an infective exacerbation',
+    ],
+    plan: [
+      'Continue Tiotropium once daily and Salbutamol when needed. Inhaler technique checked. Pulmonary rehabilitation referral. Influenza and pneumococcal vaccination advised. Rescue pack discussed with his daughter. Review in three months.',
+      'Complete the rehabilitation programme. Keep the rescue pack at home and start it at the first sign of a flare. Return urgently for fever, confusion or worsening breathlessness at rest.',
+    ],
+    notes: [
+      'Stopped smoking in 2019 and has stayed stopped — congratulated. Daughter present for the call and taking an active part, which helps. Clear written instructions sent afterwards.',
+      'Two exacerbations last year, so a home rescue pack is justified. Both he and his daughter can explain when to start it.',
+    ],
+    meds: [
+      [{ name: 'Tiotropium inhaler', dose: '18mcg', frequency: 'One inhalation once daily, same time each day', duration: '3 months', quantity: '1 device (90 doses)' },
+       { name: 'Salbutamol inhaler', dose: '100mcg', frequency: 'Two puffs when breathless', duration: '3 months', quantity: '1 inhaler' },
+       { name: 'Prednisolone (rescue pack — keep at home)', dose: '30mg', frequency: 'Once daily for 5 days, start only at a flare', duration: 'Rescue use', quantity: '5 tablets' }],
+    ],
+    instructions: 'The once-a-day inhaler is the one that keeps you well — take it at the same time every morning, even on good days. The blue inhaler is for when you are short of breath. Only start the rescue tablets if your breathing clearly worsens, and tell us the same day you start them.',
+    tests: [
+      { testName: 'Spirometry', result: 'FEV1 1.52 L (54% of predicted). FEV1/FVC ratio 0.61. Minimal reversibility after bronchodilator. Moderate airflow obstruction — GOLD stage 2.' },
+      { testName: 'Chest X-ray', result: 'Hyperinflated lung fields with flattened diaphragms, in keeping with COPD. No consolidation, effusion or mass. Heart size normal.' },
+    ],
+  },
+
+  paediatric: {
+    reasons: ['Night-time cough in an 8-year-old', 'Asthma review — child', 'Inhaler and spacer technique'],
+    symptoms: [
+      'Coughing most nights and after running at school. Mother reports she wakes twice a night. Eating normally, no fever.',
+      'Nights much better since the spacer was used properly. Playing normally. No school absence this month.',
+    ],
+    findings: [
+      'Alert and playful on camera. Not breathless at rest, speaking in full sentences. Mother reports mild wheeze at night. No chest recession. Growth on the 50th centile.',
+      'Well. No wheeze heard when the mother held the phone to the chest as shown. Activity levels normal.',
+    ],
+    diagnosis: [
+      'Childhood asthma — poorly controlled, technique the likely cause',
+      'Childhood asthma — now well controlled',
+    ],
+    plan: [
+      'Salbutamol two puffs through a spacer when wheezy. Spacer technique taught to the mother on the call, with her demonstrating it back. Start a symptom diary. School informed in writing. Review in two weeks.',
+      'Continue the inhaler with the spacer when needed. Annual review arranged. Advised to seek same-day care if the inhaler stops helping or she cannot complete a sentence.',
+    ],
+    notes: [
+      'The inhaler was being used without the spacer, so very little was reaching the lungs. Mother practised the technique on the call until correct. Clear safety netting given in plain language.',
+      'Excellent progress and the mother is confident with the spacer. She can state exactly when to seek emergency care.',
+    ],
+    meds: [
+      [{ name: 'Salbutamol inhaler (with spacer)', dose: '100mcg', frequency: 'Two puffs through the spacer when wheezy, up to four times daily', duration: '3 months', quantity: '1 inhaler + 1 spacer' }],
+    ],
+    instructions: 'Always use the spacer — without it most of the medicine never reaches her lungs. One puff into the spacer, then five normal breaths, then the second puff. Take her to hospital straight away if the inhaler stops working, if she cannot finish a sentence, or if her lips look blue.',
+    tests: [
+      { testName: 'Growth Chart Review', result: 'Height and weight both tracking the 50th centile with no faltering. Growth unaffected by her asthma or its treatment.' },
+    ],
+  },
+
+  endocrine: {
+    reasons: ['Thyroid review and blood result', 'Tiredness — thyroid check', 'Repeat prescription review'],
+    symptoms: [
+      'Energy much better than last year. Weight steady. Takes the tablet before breakfast every day.',
+      'Slightly more tired again over the last month. Skin drier. No swelling in the neck.',
+    ],
+    findings: [
+      'Looks well. Pulse 68 regular. No goitre. Weight unchanged from the last review. Reflexes normal.',
+      'Pulse 62. Skin dry. No goitre or tremor. Weight up 1.5kg since the last visit.',
+    ],
+    diagnosis: [
+      'Hypothyroidism — well controlled on current dose',
+      'Hypothyroidism — slightly under-replaced, dose increase required',
+    ],
+    plan: [
+      'Continue Levothyroxine 75mcg once daily before breakfast. Repeat thyroid function in twelve months, or sooner if symptoms return.',
+      'Increase Levothyroxine to 100mcg once daily. Repeat thyroid function in eight weeks. Reminded to take it on an empty stomach, 30 minutes before food, and away from calcium or iron.',
+    ],
+    notes: [
+      'Takes it reliably and understands why timing matters. Knows which symptoms mean the dose needs reviewing.',
+      'Dose adjusted on the basis of the blood result rather than symptoms alone. Explained that it takes six to eight weeks to feel the difference.',
+    ],
+    meds: [
+      [{ name: 'Levothyroxine', dose: '75mcg', frequency: 'Once daily, 30 minutes before breakfast', duration: '6 months', quantity: '180 tablets' }],
+      [{ name: 'Levothyroxine', dose: '100mcg', frequency: 'Once daily, 30 minutes before breakfast', duration: '3 months', quantity: '90 tablets' }],
+    ],
+    instructions: 'Take this tablet on an empty stomach, at least 30 minutes before breakfast, every day. Do not take it at the same time as calcium or iron tablets — leave four hours between them. It takes six to eight weeks before a change in dose is felt, so do not expect an immediate difference.',
+    tests: [
+      { testName: 'Thyroid Function Tests', result: 'TSH 6.8 mIU/L (slightly raised). Free T4 11.2 pmol/L (low normal). Slightly under-replaced — increase the Levothyroxine dose and repeat in eight weeks.' },
+      { testName: 'Full Blood Count', result: 'Haemoglobin 13.1 g/dL. White cells and platelets normal. No anaemia to explain the tiredness.' },
+    ],
+  },
 };
 
+const PHARMACIES = [
+  { pharmacyName: 'Nairobi West Pharmacy',   pharmacyAddress: 'Ngong Road, Nairobi, Kenya' },
+  { pharmacyName: 'HealthPlus Pharmacy',     pharmacyAddress: 'Allen Avenue, Ikeja, Lagos, Nigeria' },
+  { pharmacyName: 'Pharmacie Centrale',      pharmacyAddress: 'Centre-ville, Conakry, Guinea' },
+  { pharmacyName: 'Kenyatta Avenue Chemist', pharmacyAddress: 'Kenyatta Avenue, Kisumu, Kenya' },
+  { pharmacyName: 'Clicks Pharmacy Soweto',  pharmacyAddress: 'Jabulani Mall, Soweto, South Africa' },
+  { pharmacyName: 'Pharmacie du Point G',    pharmacyAddress: 'Badalabougou, Bamako, Mali' },
+  { pharmacyName: 'Addis Pharma',            pharmacyAddress: 'Bole Road, Addis Ababa, Ethiopia' },
+  { pharmacyName: 'Lusaka Family Chemist',   pharmacyAddress: 'Kabulonga, Lusaka, Zambia' },
+];
+
+const PAY_METHODS = ['M-Pesa', 'Card (Mastercard ending 4821)', 'Card (Visa ending 7390)', 'MTN Mobile Money', 'Airtel Money', 'Bank transfer', 'Orange Money'];
+
+// ─── Build ────────────────────────────────────────────────────────────────────
+
 async function seed() {
-  console.log('\n🌱  Seeding database...\n');
+  console.log('\n🌱  Seeding demo world...\n');
   await sequelize.sync({ force: true });
 
-  // ── USERS ─────────────────────────────────────────────────────────────────
+  const uid = {};
+  DOCTORS.forEach((d) => { uid[d.key] = id(); });
+  PATIENTS.forEach((p) => { uid[p.key] = id(); });
+  const adminId = id();
 
-  const users = await User.bulkCreate([
-    // Doctors
-    {
-      id: IDS.drAmina, phone: '+254700000001', email: 'amina.hassan@telemedicine.demo',
-      name: 'Dr. Amina Hassan', role: 'doctor',
-      credentialStatus: 'approved', language: 'en',
-      consentGiven: true, consentDate: daysAgo(60),
+  // ── Users ───────────────────────────────────────────────────────────────
+  await User.bulkCreate([
+    ...DOCTORS.map((d) => ({
+      id: uid[d.key], phone: d.phone, email: d.email, name: d.name, role: d.role,
+      language: d.language, credentialStatus: d.credentialStatus || 'approved',
+      credentialUrl: '/uploads/credential-sample.pdf',
+      consentGiven: true, consentDate: daysAgo(between(30, 120)),
+      isOnline: ['amina', 'kwame'].includes(d.key),
       otp: '123456', otpExpiry: daysAhead(365),
-    },
-    {
-      id: IDS.drKwame, phone: '+233200000002', email: 'kwame.mensah@telemedicine.demo',
-      name: 'Dr. Kwame Mensah', role: 'doctor',
-      credentialStatus: 'approved', language: 'en',
-      consentGiven: true, consentDate: daysAgo(90),
+    })),
+    ...PATIENTS.map((p) => ({
+      id: uid[p.key], phone: p.phone, email: p.email, name: p.name, role: 'patient',
+      language: p.language, credentialStatus: 'approved',
+      consentGiven: true, consentDate: daysAgo(between(5, 90)),
       otp: '123456', otpExpiry: daysAhead(365),
-    },
+    })),
     {
-      id: IDS.drFatima, phone: '+23480000003', email: 'fatima.ibrahim@telemedicine.demo',
-      name: 'Dr. Fatima Ibrahim', role: 'nurse',
-      credentialStatus: 'approved', language: 'en',
-      consentGiven: true, consentDate: daysAgo(30),
-      otp: '123456', otpExpiry: daysAhead(365),
-    },
-    // Patients
-    {
-      id: IDS.patJames, phone: '+254712000001', email: 'james.mwangi@demo.com',
-      name: 'James Mwangi', role: 'patient',
-      credentialStatus: 'approved', language: 'en',
-      consentGiven: true, consentDate: daysAgo(14),
-      otp: '123456', otpExpiry: daysAhead(365),
-    },
-    {
-      id: IDS.patNgozi, phone: '+234812000002', email: 'ngozi.obi@demo.com',
-      name: 'Ngozi Obi', role: 'patient',
-      credentialStatus: 'approved', language: 'en',
-      consentGiven: true, consentDate: daysAgo(21),
-      otp: '123456', otpExpiry: daysAhead(365),
-    },
-    {
-      id: IDS.patAmara, phone: '+233240000003', email: 'amara.diallo@demo.com',
-      name: 'Amara Diallo', role: 'patient',
-      credentialStatus: 'approved', language: 'fr',
-      consentGiven: true, consentDate: daysAgo(7),
-      otp: '123456', otpExpiry: daysAhead(365),
-    },
-    {
-      id: IDS.patKebede, phone: '+251912000004', email: 'kebede.alemu@demo.com',
-      name: 'Kebede Alemu', role: 'patient',
-      credentialStatus: 'approved', language: 'am',
-      consentGiven: true, consentDate: daysAgo(3),
-      otp: '123456', otpExpiry: daysAhead(365),
-    },
-    // Admin
-    {
-      id: IDS.admin, phone: '+254700000099', email: 'admin@telemedicine.demo',
-      name: 'Platform Admin', role: 'admin',
-      credentialStatus: 'approved', language: 'en',
-      consentGiven: true, consentDate: daysAgo(120),
+      id: adminId, phone: '+254700000099', email: 'admin@telemedicine.demo',
+      name: 'Platform Admin', role: 'admin', language: 'en',
+      credentialStatus: 'approved', consentGiven: true, consentDate: daysAgo(150),
       otp: '123456', otpExpiry: daysAhead(365),
     },
   ]);
+  console.log(`✅  ${DOCTORS.length + PATIENTS.length + 1} users`);
 
-  console.log('✅  Users created');
+  // ── Profiles ────────────────────────────────────────────────────────────
+  await DoctorProfile.bulkCreate(DOCTORS.map((d) => ({
+    userId: uid[d.key], specialization: d.specialization, qualifications: d.qualifications,
+    registrationNo: d.registrationNo, experience: d.experience, bio: d.bio,
+    consultationFee: d.fee, currency: 'USD', languages: d.languages,
+    rating: d.rating, totalConsults: d.totalConsults,
+  })));
 
-  // ── DOCTOR PROFILES ───────────────────────────────────────────────────────
+  await PatientProfile.bulkCreate(PATIENTS.map((p) => ({
+    userId: uid[p.key], dateOfBirth: p.dob, gender: p.gender, address: p.address,
+    emergencyContact: p.emergencyContact, emergencyPhone: p.emergencyPhone,
+    bloodType: p.bloodType, allergies: p.allergies,
+    existingConditions: p.existingConditions, currentMedications: p.currentMedications,
+    previousOperations: p.previousOperations, relevantHistory: p.relevantHistory,
+    insuranceProvider: p.insuranceProvider || null, insuranceNumber: p.insuranceNumber || null,
+    nearestHospital: p.nearestHospital, latitude: p.lat, longitude: p.lng,
+  })));
+  console.log(`✅  ${DOCTORS.length} doctor profiles, ${PATIENTS.length} patient profiles`);
 
-  await DoctorProfile.bulkCreate([
-    {
-      userId: IDS.drAmina,
-      specialization: 'General Practice & Family Medicine',
-      qualifications: 'MBChB (University of Nairobi), Diploma in Family Medicine (KEMRI), Certificate in Telemedicine (WHO)',
-      registrationNo: 'KE-MED-14872',
-      experience: 11,
-      bio: 'Dr. Amina Hassan is a family physician with over a decade of experience in primary care across rural and urban Kenya. She speaks English and Swahili and has a special interest in maternal health and chronic disease management.',
-      consultationFee: 15,
-      currency: 'USD',
-      languages: 'English, Swahili',
-      rating: 4.8,
-      totalConsults: 342,
-    },
-    {
-      userId: IDS.drKwame,
-      specialization: 'Internal Medicine & Cardiology',
-      qualifications: 'MBChB (University of Ghana), MRCP (Royal College of Physicians, London), Fellowship in Cardiology (South Africa)',
-      registrationNo: 'GH-MED-00291',
-      experience: 17,
-      bio: 'Dr. Kwame Mensah is an internist and cardiologist based in Accra. He has worked across West Africa and the United Kingdom, with a focus on hypertension, heart failure, and preventive cardiology.',
-      consultationFee: 25,
-      currency: 'USD',
-      languages: 'English, Twi',
-      rating: 4.9,
-      totalConsults: 589,
-    },
-    {
-      userId: IDS.drFatima,
-      specialization: 'Paediatric Nursing & Child Health',
-      qualifications: 'BNSc (University of Lagos), MSc Paediatric Nursing (UCH Ibadan), Registered Nurse — NMCN',
-      registrationNo: 'NG-NRS-07741',
-      experience: 8,
-      bio: 'Fatima Ibrahim is a registered paediatric nurse with extensive experience in child health and immunisation programmes across northern Nigeria. She speaks English, Hausa, and Fulfulde.',
-      consultationFee: 10,
-      currency: 'USD',
-      languages: 'English, Hausa, Fulfulde',
-      rating: 4.7,
-      totalConsults: 215,
-    },
-  ]);
-
-  console.log('✅  Doctor profiles created');
-
-  // ── PATIENT PROFILES ──────────────────────────────────────────────────────
-
-  await PatientProfile.bulkCreate([
-    {
-      userId: IDS.patJames,
-      dateOfBirth: '1985-03-14',
-      gender: 'Male',
-      address: '14 Ngong Road, Nairobi, Kenya',
-      emergencyContact: 'Grace Mwangi (Wife)',
-      emergencyPhone: '+254712000011',
-      bloodType: 'O+',
-      allergies: 'Penicillin (causes hives and swelling)',
-      existingConditions: 'Hypertension (diagnosed 2019), Type 2 Diabetes (diagnosed 2021)',
-      currentMedications: 'Amlodipine 5mg once daily, Metformin 500mg twice daily with meals, Aspirin 75mg once daily',
-      previousOperations: 'Appendectomy (2010, Kenyatta National Hospital)',
-      relevantHistory: 'Father died of stroke aged 61. Family history of cardiovascular disease. Non-smoker. Occasional alcohol.',
-      insuranceProvider: 'NHIF',
-      insuranceNumber: 'NHIF-KE-002847162',
-      nearestHospital: 'Kenyatta National Hospital, Nairobi',
-      latitude: -1.3014,
-      longitude: 36.8073,
-    },
-    {
-      userId: IDS.patNgozi,
-      dateOfBirth: '1993-07-22',
-      gender: 'Female',
-      address: '8 Allen Avenue, Ikeja, Lagos, Nigeria',
-      emergencyContact: 'Chidi Obi (Husband)',
-      emergencyPhone: '+234812000012',
-      bloodType: 'A+',
-      allergies: 'None known',
-      existingConditions: 'Asthma (mild persistent, diagnosed 2015), Iron deficiency anaemia',
-      currentMedications: 'Salbutamol inhaler (as needed), Ferrous sulphate 200mg once daily',
-      previousOperations: 'Caesarean section (2020, Lagos University Teaching Hospital)',
-      relevantHistory: 'Non-smoker. No alcohol. Regular exercise. First pregnancy complication-free, second by elective C-section.',
-      insuranceProvider: 'AXA Mansard',
-      insuranceNumber: 'AXA-NG-77334421',
-      nearestHospital: 'Lagos University Teaching Hospital (LUTH)',
-      latitude: 6.5244,
-      longitude: 3.3792,
-    },
-    {
-      userId: IDS.patAmara,
-      dateOfBirth: '1978-11-05',
-      gender: 'Male',
-      address: 'Quartier Résidentiel, Conakry, Guinea',
-      emergencyContact: 'Mariama Diallo (Sister)',
-      emergencyPhone: '+224622000013',
-      bloodType: 'B+',
-      allergies: 'Sulfonamides (rash), Ibuprofen (gastric upset)',
-      existingConditions: 'Chronic lower back pain (L4-L5 disc herniation confirmed on MRI 2022)',
-      currentMedications: 'Paracetamol 1g as needed, Diclofenac gel topically',
-      previousOperations: 'None',
-      relevantHistory: 'Manual labourer. Back pain significantly limits mobility. No family history of serious illness.',
-      nearestHospital: 'Hôpital National Ignace Deen, Conakry',
-      latitude: 9.5370,
-      longitude: -13.6773,
-    },
-    {
-      userId: IDS.patKebede,
-      dateOfBirth: '2001-04-18',
-      gender: 'Male',
-      address: 'Bole Sub-city, Addis Ababa, Ethiopia',
-      emergencyContact: 'Tigist Alemu (Mother)',
-      emergencyPhone: '+251912000044',
-      bloodType: 'AB-',
-      allergies: 'None known',
-      existingConditions: 'None',
-      currentMedications: 'None',
-      previousOperations: 'None',
-      relevantHistory: 'University student. Active and healthy. Presenting with new symptoms.',
-      nearestHospital: 'Black Lion Hospital, Addis Ababa',
-      latitude: 9.0107,
-      longitude: 38.7637,
-    },
-  ]);
-
-  console.log('✅  Patient profiles created');
-
-  // ── AVAILABILITY ──────────────────────────────────────────────────────────
-
-  const availRows = [];
-  [IDS.drAmina, IDS.drKwame, IDS.drFatima].forEach((doctorId, di) => {
-    const configs = [
-      { start: '08:00', end: '17:00', slot: 30 }, // Amina
-      { start: '09:00', end: '18:00', slot: 30 }, // Kwame
-      { start: '07:30', end: '15:30', slot: 20 }, // Fatima
-    ];
-    const c = configs[di];
-    for (let day = 1; day <= 5; day++) { // Mon-Fri
-      availRows.push({ doctorId, dayOfWeek: day, startTime: c.start, endTime: c.end, slotMinutes: c.slot, isOff: false });
+  // ── Availability ────────────────────────────────────────────────────────
+  const avail = [];
+  DOCTORS.forEach((d) => {
+    for (let day = 1; day <= 5; day++) {
+      avail.push({ doctorId: uid[d.key], dayOfWeek: day, startTime: d.hours.start, endTime: d.hours.end, slotMinutes: d.hours.slot, isOff: false });
     }
-    availRows.push({ doctorId, dayOfWeek: 6, startTime: '09:00', endTime: '13:00', slotMinutes: 30, isOff: di !== 0 }); // Sat: only Amina
-    availRows.push({ doctorId, dayOfWeek: 0, isOff: true, startTime: '00:00', endTime: '00:00', slotMinutes: 30 }); // Sun off
+    avail.push({ doctorId: uid[d.key], dayOfWeek: 6, startTime: '09:00', endTime: '13:00', slotMinutes: d.hours.slot, isOff: !d.hours.saturday });
+    avail.push({ doctorId: uid[d.key], dayOfWeek: 0, startTime: '00:00', endTime: '00:00', slotMinutes: d.hours.slot, isOff: true });
   });
-  await Availability.bulkCreate(availRows);
+  await Availability.bulkCreate(avail);
+  console.log(`✅  ${avail.length} availability rows`);
 
-  console.log('✅  Availability created');
+  // ── Appointments, consultations, prescriptions, payments, results ───────
+  const appointments = [];
+  const consultations = [];
+  const prescriptions = [];
+  const payments = [];
+  const results = [];
+  const messages = [];
+  const referrals = [];
 
-  // ── APPOINTMENTS ──────────────────────────────────────────────────────────
+  /** One finished episode of care, with everything that falls out of it. */
+  function completedEpisode(patient, doctorKey, dayOffset, variant) {
+    const th = THEMES[patient.theme];
+    const v = variant % th.reasons.length;
+    const doc = DOCTORS.find((d) => d.key === doctorKey);
+    const when = at(-dayOffset, between(8, 16), pick([0, 15, 30, 45]));
+    const apptId = id();
+    const consId = id();
+    const mode = pick(['video', 'video', 'video', 'voice', 'text']);
 
-  const appointments = [
-    // TODAY — James with Dr. Amina (confirmed, should show Join)
-    {
-      id: IDS.a1, patientId: IDS.patJames, doctorId: IDS.drAmina,
-      scheduledAt: new Date(new Date().setHours(10, 0, 0, 0)),
-      durationMinutes: 30, consultationType: 'video', status: 'confirmed',
-      reason: 'Monthly blood pressure and diabetes review',
-      symptoms: 'Blood pressure readings at home have been elevated (160/95) over the past week. Also experiencing mild dizziness in the mornings.',
-      triageLevel: 'routine',
+    appointments.push({
+      id: apptId, patientId: uid[patient.key], doctorId: uid[doctorKey],
+      scheduledAt: when, durationMinutes: doc.hours.slot,
+      consultationType: mode, status: 'completed',
+      reason: th.reasons[v],
+      symptoms: th.symptoms[v % th.symptoms.length],
+      triageLevel: pick(['routine', 'routine', 'urgent']),
       roomId: id(),
-    },
-    // TODAY — Ngozi with Dr. Kwame (active)
-    {
-      id: IDS.a2, patientId: IDS.patNgozi, doctorId: IDS.drKwame,
-      scheduledAt: new Date(new Date().setHours(14, 30, 0, 0)),
-      durationMinutes: 30, consultationType: 'video', status: 'active',
-      reason: 'Persistent shortness of breath and chest tightness',
-      symptoms: 'Worsening asthma symptoms for the past 3 days. Using reliever inhaler more than 3 times a day. Chest feels tight, especially in the evening.',
-      triageLevel: 'urgent',
+    });
+
+    const duration = between(18, 42);
+    consultations.push({
+      id: consId, appointmentId: apptId,
+      patientId: uid[patient.key], doctorId: uid[doctorKey],
+      mode, status: 'completed',
+      symptoms: th.symptoms[v % th.symptoms.length],
+      examinationFindings: th.findings[v % th.findings.length],
+      diagnosis: th.diagnosis[v % th.diagnosis.length],
+      treatmentPlan: th.plan[v % th.plan.length],
+      clinicalNotes: th.notes[v % th.notes.length],
+      followUpDate: dateStr(daysAhead(between(14, 60))),
+      followUpNotes: 'Review progress and any new results at the next appointment.',
+      outcome: pick([
+        'Stable. Treatment continued. Advice given.',
+        'Treatment adjusted. Follow-up arranged.',
+        'Improving. Current plan continued.',
+        'Investigations requested. Review once results are back.',
+      ]),
+      startTime: when,
+      endTime: new Date(when.getTime() + duration * 60000),
       roomId: id(),
-    },
-    // TOMORROW — Amara with Dr. Amina
-    {
-      id: IDS.a3, patientId: IDS.patAmara, doctorId: IDS.drAmina,
-      scheduledAt: daysAhead(1),
-      durationMinutes: 30, consultationType: 'video', status: 'confirmed',
-      reason: 'Lower back pain flare-up — unable to walk properly',
-      symptoms: 'Pain score unbearable since yesterday. Pain shoots down left leg. Difficulty standing from sitting. Worse in the morning.',
-      triageLevel: 'urgent',
-      roomId: id(),
-    },
-    // IN 3 DAYS — Kebede with Dr. Fatima
-    {
-      id: IDS.a4, patientId: IDS.patKebede, doctorId: IDS.drFatima,
-      scheduledAt: daysAhead(3),
-      durationMinutes: 20, consultationType: 'text', status: 'confirmed',
-      reason: 'Persistent fatigue, mild fever and sore throat for 5 days',
-      symptoms: 'Sore throat that is getting worse. Fever of 38.2°C. Extremely tired. Slight swelling on neck. No cough.',
-      triageLevel: 'routine',
-      roomId: id(),
-    },
-    // COMPLETED — 5 days ago — James with Dr. Amina
-    {
-      id: IDS.a5, patientId: IDS.patJames, doctorId: IDS.drAmina,
-      scheduledAt: daysAgo(5),
-      durationMinutes: 30, consultationType: 'video', status: 'completed',
-      reason: 'Routine follow-up for hypertension and diabetes',
-      symptoms: 'Stable. BP readings averaging 140/88. Blood sugar well controlled.',
-      triageLevel: 'routine',
-      roomId: id(),
-    },
-    // COMPLETED — 12 days ago — Ngozi with Dr. Kwame
-    {
-      id: IDS.a6, patientId: IDS.patNgozi, doctorId: IDS.drKwame,
-      scheduledAt: daysAgo(12),
-      durationMinutes: 30, consultationType: 'video', status: 'completed',
-      reason: 'Palpitations and shortness of breath',
-      symptoms: 'Heart racing episodes 3–4 times a day, lasting 10–15 minutes. Associated mild breathlessness.',
-      triageLevel: 'urgent',
-      roomId: id(),
-    },
-    // CANCELLED — James
-    {
-      id: IDS.a7, patientId: IDS.patJames, doctorId: IDS.drKwame,
-      scheduledAt: daysAgo(3),
-      durationMinutes: 30, consultationType: 'voice', status: 'cancelled',
-      reason: 'Second opinion on diabetes medication',
-      cancellationNote: 'Patient cancelled — travel',
-      triageLevel: 'routine',
-      roomId: id(),
-    },
-    // UPCOMING — James with Dr. Kwame in 7 days
-    {
-      id: IDS.a8, patientId: IDS.patJames, doctorId: IDS.drKwame,
-      scheduledAt: daysAhead(7),
-      durationMinutes: 30, consultationType: 'video', status: 'confirmed',
-      reason: 'Cardiology review — family history of stroke',
-      symptoms: 'Requesting cardiovascular risk assessment. Occasional mild chest tightness during exercise.',
-      triageLevel: 'routine',
-      roomId: id(),
-    },
+    });
+
+    // Most finished consultations end in a prescription
+    if (rnd() < 0.75) {
+      const meds = th.meds[variant % th.meds.length];
+      const ph = pick(PHARMACIES);
+      prescriptions.push({
+        id: id(), consultationId: consId,
+        patientId: uid[patient.key], doctorId: uid[doctorKey],
+        medications: JSON.stringify(meds),
+        instructions: th.instructions,
+        validUntil: dateStr(daysAhead(between(20, 90))),
+        ...ph,
+        dispensed: dayOffset > 20,
+      });
+    }
+
+    payments.push({
+      id: id(), appointmentId: apptId,
+      patientId: uid[patient.key], doctorId: uid[doctorKey],
+      amount: doc.fee, currency: 'USD', status: 'paid',
+      method: pick(PAY_METHODS), receiptUrl: `/receipts/${apptId.slice(0, 8)}`,
+      insuranceClaimed: !!patient.insuranceProvider && rnd() < 0.6,
+    });
+
+    return consId;
+  }
+
+  // Each patient gets a history with their own doctor, plus the odd second opinion
+  PATIENTS.forEach((p) => {
+    const episodes = between(3, 6);
+    let offset = between(4, 12);
+    for (let i = 0; i < episodes; i++) {
+      const docKey = i === 1 && rnd() < 0.35
+        ? pick(DOCTORS.filter((d) => !d.credentialStatus && d.key !== p.doctor)).key
+        : p.doctor;
+      completedEpisode(p, docKey, offset, i);
+      offset += between(14, 45);
+    }
+
+    // Test results from their own theme
+    const th = THEMES[p.theme];
+    th.tests.forEach((t, i) => {
+      results.push({
+        id: id(), patientId: uid[p.key],
+        testName: t.testName, result: t.result,
+        date: dateStr(daysAgo(between(5, 70))),
+        uploadedBy: uid[p.doctor],
+      });
+      void i;
+    });
+  });
+
+  // ── Today's clinic — the list a doctor actually logs in to see ──────────
+  const todayPlan = [
+    // One call already running, so "waiting" is never zero on the demo
+    { patient: 'ngozi', doctor: 'kwame', hour: 9,  minute: 30, status: 'active',    type: 'video', triage: 'urgent' },
+    { patient: 'james', doctor: 'amina', hour: 10, minute: 0,  status: 'confirmed', type: 'video', triage: 'routine' },
+    { patient: 'chipo', doctor: 'amina', hour: 11, minute: 30, status: 'confirmed', type: 'voice', triage: 'routine' },
+    { patient: 'amara', doctor: 'amina', hour: 14, minute: 0,  status: 'confirmed', type: 'video', triage: 'urgent' },
+    { patient: 'grace', doctor: 'thandiwe', hour: 12, minute: 0, status: 'confirmed', type: 'video', triage: 'routine' },
+    { patient: 'hawa',  doctor: 'fatima', hour: 8,  minute: 20, status: 'completed', type: 'video', triage: 'routine' },
+    { patient: 'kebede',doctor: 'fatima', hour: 15, minute: 0,  status: 'confirmed', type: 'text',  triage: 'routine' },
+    { patient: 'moussa',doctor: 'kwame', hour: 16, minute: 30, status: 'confirmed', type: 'voice', triage: 'routine' },
+    { patient: 'sibongile', doctor: 'yonas', hour: 13, minute: 0, status: 'confirmed', type: 'video', triage: 'routine' },
+    { patient: 'tunde', doctor: 'samuel', hour: 17, minute: 0,  status: 'confirmed', type: 'video', triage: 'routine' },
   ];
+
+  const liveConsultIds = {};
+
+  todayPlan.forEach((t) => {
+    const p = PATIENTS.find((x) => x.key === t.patient);
+    const doc = DOCTORS.find((d) => d.key === t.doctor);
+    const th = THEMES[p.theme];
+    const apptId = id();
+    const roomId = id();
+
+    appointments.push({
+      id: apptId, patientId: uid[t.patient], doctorId: uid[t.doctor],
+      scheduledAt: at(0, t.hour, t.minute), durationMinutes: doc.hours.slot,
+      consultationType: t.type, status: t.status,
+      reason: th.reasons[0], symptoms: th.symptoms[0],
+      triageLevel: t.triage, roomId,
+    });
+
+    const consId = id();
+    liveConsultIds[t.patient] = consId;
+    consultations.push({
+      id: consId, appointmentId: apptId,
+      patientId: uid[t.patient], doctorId: uid[t.doctor],
+      mode: t.type,
+      status: t.status === 'active' ? 'active' : t.status === 'completed' ? 'completed' : 'waiting',
+      symptoms: th.symptoms[0],
+      ...(t.status === 'completed' ? {
+        examinationFindings: th.findings[0],
+        diagnosis: th.diagnosis[0],
+        treatmentPlan: th.plan[0],
+        clinicalNotes: th.notes[0],
+        outcome: 'Improving. Current plan continued.',
+        startTime: at(0, t.hour, t.minute),
+        endTime: at(0, t.hour, t.minute + 24),
+        followUpDate: dateStr(daysAhead(30)),
+      } : {}),
+      roomId,
+    });
+
+    payments.push({
+      id: id(), appointmentId: apptId,
+      patientId: uid[t.patient], doctorId: uid[t.doctor],
+      amount: doc.fee, currency: 'USD',
+      status: t.status === 'completed' ? 'paid' : 'pending',
+      method: t.status === 'completed' ? pick(PAY_METHODS) : null,
+      insuranceClaimed: false,
+    });
+  });
+
+  // ── The weeks ahead ─────────────────────────────────────────────────────
+  const upcoming = [
+    { patient: 'james', doctor: 'kwame',    day: 2,  hour: 11, type: 'video', triage: 'routine' },
+    { patient: 'grace', doctor: 'thandiwe', day: 4,  hour: 9,  type: 'video', triage: 'routine' },
+    { patient: 'ngozi', doctor: 'kwame',    day: 5,  hour: 15, type: 'video', triage: 'urgent' },
+    { patient: 'tunde', doctor: 'samuel',   day: 6,  hour: 10, type: 'video', triage: 'routine' },
+    { patient: 'sibongile', doctor: 'yonas',day: 7,  hour: 14, type: 'video', triage: 'routine' },
+    { patient: 'moussa',doctor: 'kwame',    day: 9,  hour: 16, type: 'voice', triage: 'routine' },
+    { patient: 'hawa',  doctor: 'fatima',   day: 11, hour: 8,  type: 'video', triage: 'routine' },
+    { patient: 'chipo', doctor: 'amina',    day: 13, hour: 12, type: 'voice', triage: 'routine' },
+    { patient: 'amara', doctor: 'amina',    day: 15, hour: 13, type: 'video', triage: 'routine' },
+    { patient: 'kebede',doctor: 'fatima',   day: 18, hour: 15, type: 'text',  triage: 'routine' },
+  ];
+
+  upcoming.forEach((u, i) => {
+    const p = PATIENTS.find((x) => x.key === u.patient);
+    const doc = DOCTORS.find((d) => d.key === u.doctor);
+    const th = THEMES[p.theme];
+    const apptId = id();
+    appointments.push({
+      id: apptId, patientId: uid[u.patient], doctorId: uid[u.doctor],
+      scheduledAt: at(u.day, u.hour, pick([0, 30])), durationMinutes: doc.hours.slot,
+      consultationType: u.type, status: i % 5 === 4 ? 'pending' : 'confirmed',
+      reason: th.reasons[1 % th.reasons.length],
+      symptoms: th.symptoms[1 % th.symptoms.length],
+      triageLevel: u.triage, roomId: id(),
+    });
+    payments.push({
+      id: id(), appointmentId: apptId,
+      patientId: uid[u.patient], doctorId: uid[u.doctor],
+      amount: doc.fee, currency: 'USD', status: 'pending', method: null,
+      insuranceClaimed: false,
+    });
+  });
+
+  // ── A couple of cancellations and a no-show, so filters have something ──
+  [
+    { patient: 'james', doctor: 'kwame', day: -6, status: 'cancelled', note: 'Patient cancelled — travelling for work.' },
+    { patient: 'tunde', doctor: 'samuel', day: -9, status: 'cancelled', note: 'Doctor unavailable — rebooked for the following week.' },
+    { patient: 'kebede', doctor: 'fatima', day: -14, status: 'no_show', note: 'Patient did not join the call. Followed up by SMS.' },
+  ].forEach((x) => {
+    const p = PATIENTS.find((y) => y.key === x.patient);
+    const doc = DOCTORS.find((d) => d.key === x.doctor);
+    const apptId = id();
+    appointments.push({
+      id: apptId, patientId: uid[x.patient], doctorId: uid[x.doctor],
+      scheduledAt: at(x.day, between(9, 16), 0), durationMinutes: doc.hours.slot,
+      consultationType: 'video', status: x.status,
+      reason: THEMES[p.theme].reasons[0],
+      cancellationNote: x.note, triageLevel: 'routine', roomId: id(),
+    });
+    if (x.status === 'cancelled') {
+      payments.push({
+        id: id(), appointmentId: apptId,
+        patientId: uid[x.patient], doctorId: uid[x.doctor],
+        amount: doc.fee, currency: 'USD', status: 'refunded',
+        method: pick(PAY_METHODS), receiptUrl: `/receipts/${apptId.slice(0, 8)}`,
+        insuranceClaimed: false,
+      });
+    }
+  });
+
+  // One failed payment, because real ledgers have them
+  const failedAppt = appointments.find((a) => a.status === 'completed');
+  payments.push({
+    id: id(), appointmentId: failedAppt.id,
+    patientId: failedAppt.patientId, doctorId: failedAppt.doctorId,
+    amount: 15, currency: 'USD', status: 'failed',
+    method: 'Card (Visa ending 7390)', insuranceClaimed: false,
+  });
+
   await Appointment.bulkCreate(appointments);
-
-  console.log('✅  Appointments created');
-
-  // ── CONSULTATIONS (linked to completed appointments) ──────────────────────
-
-  const consultations = [
-    // Completed — James 5 days ago
-    {
-      id: IDS.c1,
-      appointmentId: IDS.a5,
-      patientId: IDS.patJames,
-      doctorId: IDS.drAmina,
-      mode: 'video',
-      status: 'completed',
-      symptoms: 'Stable hypertension. Blood pressure readings at home: 142/90 (morning), 138/86 (evening). Blood sugar fasting: 7.2 mmol/L.',
-      examinationFindings: 'Patient appears well. BP today 136/88 mmHg. Heart rate 74 bpm regular. No peripheral oedema. Fundoscopy — no diabetic retinopathy changes noted.',
-      diagnosis: '1. Hypertension — well controlled on current regimen\n2. Type 2 Diabetes — HbA1c pending, fasting glucose satisfactory',
-      treatmentPlan: 'Continue Amlodipine 5mg and Metformin 500mg twice daily. Increase home BP monitoring to twice daily. Low-salt diet reinforced. Increase physical activity — aim for 30 minutes walking 5 days a week.',
-      clinicalNotes: 'Patient is compliant with medication. Good understanding of his conditions. Discussed cardiovascular risk. HbA1c ordered — to be collected at nearest lab.',
-      followUpDate: dateStr(daysAhead(30)),
-      followUpNotes: 'Review HbA1c result and BP diary at next appointment.',
-      outcome: 'Stable. No medication changes. Lifestyle advice given.',
-      startTime: daysAgo(5),
-      endTime: new Date(daysAgo(5).getTime() + 28 * 60000),
-      roomId: id(),
-    },
-    // Completed — Ngozi 12 days ago
-    {
-      id: IDS.c2,
-      appointmentId: IDS.a6,
-      patientId: IDS.patNgozi,
-      doctorId: IDS.drKwame,
-      mode: 'video',
-      status: 'completed',
-      symptoms: 'Episodic palpitations 3–4 times daily, lasting 10–15 minutes. Mild associated breathlessness. No chest pain. No syncope.',
-      examinationFindings: 'HR 88 bpm at rest, irregular. BP 118/76. No murmurs. Lungs clear. Thyroid not enlarged.',
-      diagnosis: '1. Paroxysmal atrial fibrillation — suspected, requires ECG confirmation\n2. Asthma — currently stable',
-      treatmentPlan: 'Urgent ECG at nearest facility. Echo and 24-hour Holter monitor arranged. Avoid caffeine and alcohol. Refer to cardiology if confirmed AF.',
-      clinicalNotes: 'Patient anxious about symptoms. Counselled on AF. Advised to go to emergency if symptoms worsen significantly or she develops chest pain.',
-      followUpDate: dateStr(daysAhead(14)),
-      outcome: 'Referred for cardiac investigations. Follow-up in 2 weeks.',
-      startTime: daysAgo(12),
-      endTime: new Date(daysAgo(12).getTime() + 32 * 60000),
-      roomId: id(),
-    },
-    // Completed — Amara 20 days ago
-    {
-      id: IDS.c3,
-      patientId: IDS.patAmara,
-      doctorId: IDS.drAmina,
-      mode: 'video',
-      status: 'completed',
-      symptoms: 'Acute lower back pain radiating down left leg. Pain rated as severe, constant. Worse on sitting and bending. Some improvement with lying flat.',
-      examinationFindings: 'Visible difficulty changing position. Positive straight leg raise test at 40° left. Reduced lumbar flexion. No saddle anaesthesia. Bladder and bowel function intact.',
-      diagnosis: 'Lumbar disc herniation L4–L5 with left-sided sciatica',
-      treatmentPlan: 'Rest for 3–5 days. Paracetamol 1g four times daily. Diclofenac 50mg twice daily with food for 5 days. Physiotherapy referral made. Avoid heavy lifting. Return if bladder or bowel function changes (red flag).',
-      clinicalNotes: 'MRI from 2022 reviewed — consistent with current presentation. Advised patient that most disc herniation resolves conservatively in 6–8 weeks.',
-      followUpDate: dateStr(daysAhead(14)),
-      outcome: 'Conservative management. Physio referral made. Red flags discussed.',
-      startTime: daysAgo(20),
-      endTime: new Date(daysAgo(20).getTime() + 25 * 60000),
-      roomId: id(),
-    },
-    // Consultation rooms for active/upcoming
-    {
-      id: IDS.c4,
-      appointmentId: IDS.a1,
-      patientId: IDS.patJames,
-      doctorId: IDS.drAmina,
-      mode: 'video',
-      status: 'waiting',
-      symptoms: 'Blood pressure elevated. Morning dizziness.',
-      roomId: appointments[0].roomId,
-    },
-    {
-      id: IDS.c5,
-      appointmentId: IDS.a2,
-      patientId: IDS.patNgozi,
-      doctorId: IDS.drKwame,
-      mode: 'video',
-      status: 'active',
-      symptoms: 'Worsening asthma. Using inhaler excessively.',
-      roomId: appointments[1].roomId,
-    },
-    // Older James consultation — 45 days ago
-    {
-      id: IDS.c6,
-      patientId: IDS.patJames,
-      doctorId: IDS.drAmina,
-      mode: 'video',
-      status: 'completed',
-      symptoms: 'New diagnosis of Type 2 Diabetes. Presenting for initial consultation and medication counselling.',
-      examinationFindings: 'BMI 29.4. BP 148/92. Fasting glucose 11.8 mmol/L. No visible complications.',
-      diagnosis: 'Type 2 Diabetes Mellitus — newly diagnosed. Hypertension — requiring medication review.',
-      treatmentPlan: 'Start Metformin 500mg once daily with evening meal, titrate to twice daily after 2 weeks if tolerated. Amlodipine 5mg daily continued. HbA1c, U&E, lipid profile ordered. Dietary education provided. Referral to diabetes nurse educator made.',
-      clinicalNotes: 'Patient was shocked by diagnosis. Spent time addressing concerns. Emphasised reversibility with lifestyle change. Contact details given for questions between consultations.',
-      followUpDate: dateStr(daysAgo(15)),
-      outcome: 'Medication started. Lifestyle advice given. Follow-up arranged.',
-      startTime: daysAgo(45),
-      endTime: new Date(daysAgo(45).getTime() + 40 * 60000),
-      roomId: id(),
-    },
-  ];
+  console.log(`✅  ${appointments.length} appointments`);
   await Consultation.bulkCreate(consultations);
+  console.log(`✅  ${consultations.length} consultations`);
+  await Prescription.bulkCreate(prescriptions);
+  console.log(`✅  ${prescriptions.length} prescriptions`);
+  await TestResult.bulkCreate(results);
+  console.log(`✅  ${results.length} test results`);
 
-  console.log('✅  Consultations created');
+  // ── Conversations ───────────────────────────────────────────────────────
+  const CHATS = [
+    { cons: liveConsultIds.ngozi, doctor: 'kwame', patient: 'ngozi', lines: [
+      ['d', 'Good morning Ngozi. I can see you. How is your breathing right now?'],
+      ['p', 'Not good doctor. I used the blue inhaler twice this morning and it did not help much.'],
+      ['d', 'Thank you. Is the tightness in the middle of your chest, or more to one side?'],
+      ['p', 'In the middle. And it is worse when I lie down at night.'],
+      ['d', 'That is useful. Do you have your preventer inhaler with you — the brown one?'],
+      ['p', 'Yes, here it is. I use it when I remember.'],
+      ['d', 'That is the key thing we need to change. It has to be every morning and every night, even on good days.'],
+    ]},
+    { cons: liveConsultIds.hawa, doctor: 'fatima', patient: 'hawa', lines: [
+      ['d', 'Good morning Isatu. How has Hawa been sleeping this week?'],
+      ['p', 'Much better nurse. She only coughed one night since we started using the spacer properly.'],
+      ['d', 'That is excellent news. Can you show me how you are using it, so I can check?'],
+      ['p', 'Yes — one puff, then I count five breaths, then the second puff.'],
+      ['d', 'Perfect. That is exactly right. Keep doing it that way.'],
+    ]},
+  ];
 
-  // ── MESSAGES ──────────────────────────────────────────────────────────────
+  CHATS.forEach((chat) => {
+    if (!chat.cons) return;
+    chat.lines.forEach(([who, content], i) => {
+      messages.push({
+        id: id(), consultationId: chat.cons,
+        senderId: who === 'd' ? uid[chat.doctor] : uid[chat.patient],
+        content, type: 'text',
+        read: i < chat.lines.length - 2,
+      });
+    });
+  });
 
-  await Message.bulkCreate([
-    // Active Ngozi consultation
-    { id: id(), consultationId: IDS.c5, senderId: IDS.drKwame, content: 'Hello Ngozi, I can see you here. How are you feeling right now?', type: 'text', read: true },
-    { id: id(), consultationId: IDS.c5, senderId: IDS.patNgozi, content: 'Very breathless doctor. I used my inhaler twice this morning but it did not help much.', type: 'text', read: true },
-    { id: id(), consultationId: IDS.c5, senderId: IDS.drKwame, content: 'Thank you. I can see from your history that your asthma has been quite active. Can you tell me — is the tightness in the middle of your chest, or more on one side?', type: 'text', read: true },
-    { id: id(), consultationId: IDS.c5, senderId: IDS.patNgozi, content: 'Middle of my chest. And it is worse when I lie down.', type: 'text', read: false },
-    // Completed James conversation
-    { id: id(), consultationId: IDS.c1, senderId: IDS.patJames, content: 'Good morning doctor. My blood pressure machine at home has been showing 160 over 95 this week.', type: 'text', read: true },
-    { id: id(), consultationId: IDS.c1, senderId: IDS.drAmina, content: 'Good morning James. Thank you for monitoring it. That is a bit higher than we would like. Have you had any headaches, blurred vision, or chest pain alongside those readings?', type: 'text', read: true },
-    { id: id(), consultationId: IDS.c1, senderId: IDS.patJames, content: 'No chest pain, but I have been having a slight headache in the mornings.', type: 'text', read: true },
-    { id: id(), consultationId: IDS.c1, senderId: IDS.drAmina, content: 'I see. And are you taking your Amlodipine every day without missing doses?', type: 'text', read: true },
-    { id: id(), consultationId: IDS.c1, senderId: IDS.patJames, content: 'Yes, every morning. I have not missed any.', type: 'text', read: true },
-    { id: id(), consultationId: IDS.c1, senderId: IDS.drAmina, content: 'That is reassuring. Let us also check your diabetes readings. What was your fasting glucose this morning?', type: 'text', read: true },
-  ]);
+  // A short exchange on a handful of finished consultations too
+  consultations.filter((x) => x.status === 'completed').slice(0, 8).forEach((cons) => {
+    const p = PATIENTS.find((x) => uid[x.key] === cons.patientId);
+    messages.push(
+      { id: id(), consultationId: cons.id, senderId: cons.patientId, content: 'Good morning doctor, I am ready for the appointment.', type: 'text', read: true },
+      { id: id(), consultationId: cons.id, senderId: cons.doctorId, content: `Good morning ${p?.name?.split(' ')[0] || ''}. Thank you for joining. Let us start with how you have been since last time.`, type: 'text', read: true },
+      { id: id(), consultationId: cons.id, senderId: cons.doctorId, content: 'I have sent your prescription — you will find it under My medicines.', type: 'text', read: true },
+      { id: id(), consultationId: cons.id, senderId: cons.patientId, content: 'Thank you doctor, I can see it.', type: 'text', read: true },
+    );
+  });
 
-  console.log('✅  Messages created');
+  await Message.bulkCreate(messages);
+  console.log(`✅  ${messages.length} messages`);
 
-  // ── PRESCRIPTIONS ─────────────────────────────────────────────────────────
+  // ── Referrals ───────────────────────────────────────────────────────────
+  const ngoziCons = consultations.find((x) => x.patientId === uid.ngozi && x.status === 'completed');
+  const moussaCons = consultations.find((x) => x.patientId === uid.moussa && x.status === 'completed');
+  const graceCons = consultations.find((x) => x.patientId === uid.grace && x.status === 'completed');
+  const amaraCons = consultations.find((x) => x.patientId === uid.amara && x.status === 'completed');
+  const tundeCons = consultations.find((x) => x.patientId === uid.tunde && x.status === 'completed');
 
-  await Prescription.bulkCreate([
+  referrals.push(
     {
-      id: IDS.rx1,
-      consultationId: IDS.c1,
-      patientId: IDS.patJames,
-      doctorId: IDS.drAmina,
-      medications: JSON.stringify([
-        { name: 'Amlodipine', dose: '5mg', frequency: 'Once daily in the morning', duration: '3 months', quantity: '90 tablets' },
-        { name: 'Metformin', dose: '500mg', frequency: 'Twice daily with meals', duration: '3 months', quantity: '180 tablets' },
-        { name: 'Aspirin', dose: '75mg', frequency: 'Once daily with food', duration: '3 months', quantity: '90 tablets' },
-      ]),
-      instructions: 'Take Amlodipine and Aspirin in the morning. Take Metformin with breakfast and with dinner. Do not take Metformin if you are fasting or unwell. Drink plenty of water. Contact the clinic if you experience muscle pain, unusual fatigue, or difficulty breathing.',
-      validUntil: dateStr(daysAhead(90)),
-      pharmacyName: 'Nairobi West Pharmacy',
-      pharmacyAddress: 'Ngong Road, Nairobi',
-      dispensed: false,
+      id: id(), consultationId: ngoziCons?.id,
+      patientId: uid.ngozi, referringDoctorId: uid.kwame,
+      referralType: 'specialist', specialistType: 'Cardiologist', urgency: 'urgent',
+      reason: 'Suspected paroxysmal atrial fibrillation. Needs ECG, echocardiogram and 24-hour monitoring for confirmation and risk assessment.',
+      recommendedTests: 'ECG, Echocardiogram, 24-hour Holter monitor, Thyroid function tests, Full blood count',
+      letterContent: `Dear Cardiology Colleague,\n\nI am referring Ms. Ngozi Obi, a 33-year-old woman, for urgent assessment of suspected paroxysmal atrial fibrillation.\n\nShe describes a two-week history of episodic palpitations, three to four times daily, each lasting ten to fifteen minutes, with mild associated breathlessness. There is no chest pain and no syncope. Background of mild persistent asthma, controlled on inhaled therapy.\n\nOn examination her heart rate was 88 and irregular, blood pressure 118/76, chest clear, no peripheral oedema.\n\nI would be grateful for a 12-lead ECG, echocardiogram, 24-hour Holter monitor and thyroid function tests.\n\nKind regards,\nDr. Kwame Mensah MRCP`,
     },
     {
-      id: IDS.rx2,
-      consultationId: IDS.c3,
-      patientId: IDS.patAmara,
-      doctorId: IDS.drAmina,
-      medications: JSON.stringify([
-        { name: 'Paracetamol', dose: '1000mg (1g)', frequency: 'Four times daily (every 6 hours)', duration: '7 days', quantity: '28 tablets' },
-        { name: 'Diclofenac', dose: '50mg', frequency: 'Twice daily with food', duration: '5 days', quantity: '10 tablets' },
-        { name: 'Diclofenac Gel 1%', dose: 'Apply thin layer to affected area', frequency: 'Three times daily', duration: '10 days', quantity: '1 tube (50g)' },
-      ]),
-      instructions: 'Always take Diclofenac with food to protect your stomach. Do not exceed 4 doses of Paracetamol in 24 hours. If you have stomach pain, stop the Diclofenac and contact us. Rest and avoid heavy lifting.',
-      validUntil: dateStr(daysAhead(14)),
-      pharmacyName: 'Pharmacie Centrale',
-      pharmacyAddress: 'Centre-ville, Conakry',
-      dispensed: true,
+      id: id(), consultationId: moussaCons?.id,
+      patientId: uid.moussa, referringDoctorId: uid.kwame,
+      referralType: 'specialist', specialistType: 'Pulmonary Rehabilitation Service', urgency: 'routine',
+      reason: 'Moderate COPD (FEV1 54% predicted) with exercise limitation at 100 metres and two exacerbations in the past year. Would benefit from a structured rehabilitation programme.',
+      recommendedTests: 'Baseline six-minute walk test, repeat spirometry on completion',
+      letterContent: `Dear Colleague,\n\nPlease accept Mr. Moussa Traoré, aged 62, for pulmonary rehabilitation.\n\nHe has moderate COPD, GOLD stage 2, with an FEV1 of 1.52 L (54% predicted). He is an ex-smoker of 30 pack-years who stopped in 2019. He is breathless after approximately 100 metres and had two infective exacerbations in the last twelve months.\n\nHe is motivated, lives with his daughter who supports his care, and attends appointments reliably by video.\n\nKind regards,\nDr. Kwame Mensah MRCP`,
     },
     {
-      id: IDS.rx3,
-      consultationId: IDS.c6,
-      patientId: IDS.patJames,
-      doctorId: IDS.drAmina,
-      medications: JSON.stringify([
-        { name: 'Metformin', dose: '500mg', frequency: 'Once daily with evening meal for first 2 weeks, then twice daily', duration: '3 months', quantity: '180 tablets' },
-      ]),
-      instructions: 'Start with one tablet in the evening with dinner for the first two weeks. If you tolerate it well (no significant nausea or stomach upset), increase to one tablet in the morning and one in the evening. Always take with food.',
-      validUntil: dateStr(daysAhead(60)),
-      pharmacyName: 'Nairobi West Pharmacy',
-      pharmacyAddress: 'Ngong Road, Nairobi',
-      dispensed: true,
-    },
-  ]);
-
-  console.log('✅  Prescriptions created');
-
-  // ── REFERRALS ─────────────────────────────────────────────────────────────
-
-  await Referral.bulkCreate([
-    {
-      id: IDS.ref1,
-      consultationId: IDS.c2,
-      patientId: IDS.patNgozi,
-      referringDoctorId: IDS.drKwame,
-      referralType: 'specialist',
-      specialistType: 'Cardiologist',
-      reason: 'Suspected paroxysmal atrial fibrillation. Requires ECG, echocardiogram and 24-hour Holter monitor for confirmation and risk stratification.',
-      urgency: 'urgent',
-      letterContent: `Dear Cardiology Colleague,\n\nI am referring Ms. Ngozi Obi, a 31-year-old woman, for urgent assessment of suspected paroxysmal atrial fibrillation.\n\nShe presents with a 2-week history of episodic palpitations occurring 3–4 times daily, each lasting 10–15 minutes, associated with mild dyspnoea. There is no chest pain, pre-syncope or syncope. She has a background of mild persistent asthma, well controlled on PRN salbutamol.\n\nOn examination today, heart rate was 88bpm and irregular. BP 118/76. Chest clear. No peripheral oedema.\n\nI would be grateful for:\n- 12-lead ECG\n- Echocardiogram\n- 24-hour Holter monitor\n- Thyroid function tests\n\nKind regards,\nDr. Kwame Mensah MRCP`,
-      recommendedTests: 'ECG, Echocardiogram, 24-hour Holter monitor, Thyroid function tests (TFT), Full blood count',
-    },
-  ]);
-
-  console.log('✅  Referrals created');
-
-  // ── TEST RESULTS ──────────────────────────────────────────────────────────
-
-  await TestResult.bulkCreate([
-    {
-      id: IDS.tr1,
-      patientId: IDS.patJames,
-      consultationId: IDS.c6,
-      testName: 'HbA1c (Glycated Haemoglobin)',
-      result: 'HbA1c: 8.1% (65 mmol/mol) — above target. Target <7.0% (53 mmol/mol). Fasting glucose: 11.8 mmol/L. Suggests poor glycaemic control over past 2–3 months. Recommend medication review and dietary counselling.',
-      date: dateStr(daysAgo(42)),
-      uploadedBy: IDS.patJames,
+      id: id(), consultationId: graceCons?.id,
+      patientId: uid.grace, referringDoctorId: uid.thandiwe,
+      referralType: 'test', specialistType: 'Obstetric Ultrasound', urgency: 'routine',
+      reason: 'Routine growth scan at 28 to 30 weeks. Patient lives 40km from the nearest maternity unit, so the scan has been arranged to coincide with her glucose tolerance test to save a second journey.',
+      recommendedTests: 'Obstetric ultrasound — growth and presentation, Glucose tolerance test',
+      letterContent: `Dear Sonographer,\n\nPlease arrange a growth scan for Mrs. Grace Achieng, currently 26 weeks into her first pregnancy.\n\nThe pregnancy has been uncomplicated. There is mild iron deficiency anaemia, treated. Blood pressure has been normal throughout and there is no proteinuria.\n\nShe travels 40km to attend, so I would be grateful if the scan could be booked on the same day as her glucose tolerance test.\n\nKind regards,\nDr. Thandiwe Nkosi FCOG(SA)`,
     },
     {
-      id: IDS.tr2,
-      patientId: IDS.patNgozi,
-      consultationId: IDS.c2,
-      testName: 'ECG Report',
-      result: 'Irregularly irregular rhythm. Rate 88 bpm. P waves absent. Narrow complex QRS. Findings consistent with atrial fibrillation. No acute ischaemic changes. QTc 420ms. Report reviewed by on-call cardiologist — recommend outpatient cardiology referral.',
-      date: dateStr(daysAgo(10)),
-      uploadedBy: IDS.patNgozi,
-    },
-  ]);
-
-  console.log('✅  Test results created');
-
-  // ── PAYMENTS ──────────────────────────────────────────────────────────────
-
-  await Payment.bulkCreate([
-    {
-      id: IDS.pay1,
-      appointmentId: IDS.a5,
-      patientId: IDS.patJames,
-      doctorId: IDS.drAmina,
-      amount: 15, currency: 'USD', status: 'paid',
-      method: 'M-Pesa', receiptUrl: '/receipts/pay1',
-      insuranceClaimed: true,
+      id: id(), consultationId: amaraCons?.id,
+      patientId: uid.amara, referringDoctorId: uid.amina,
+      referralType: 'specialist', specialistType: 'Physiotherapy', urgency: 'routine',
+      reason: 'L4/L5 disc herniation with left sciatica, managed conservatively. Needs a graded exercise programme and advice on lifting, as he is a manual labourer.',
+      recommendedTests: 'None',
+      letterContent: `Dear Physiotherapy Colleague,\n\nPlease see Mr. Amara Diallo, 48, with an L4/L5 disc herniation confirmed on MRI in 2022, currently with left-sided sciatica.\n\nHe is improving with conservative management. Straight leg raise has gone from 40° to 70° on the left. There are no red flags and no neurological deficit.\n\nHe works as a manual labourer, so advice on lifting technique and a graded return to work would be particularly valuable.\n\nKind regards,\nDr. Amina Hassan`,
     },
     {
-      id: IDS.pay2,
-      appointmentId: IDS.a6,
-      patientId: IDS.patNgozi,
-      doctorId: IDS.drKwame,
-      amount: 25, currency: 'USD', status: 'paid',
-      method: 'Card (Mastercard ending 4821)', receiptUrl: '/receipts/pay2',
-      insuranceClaimed: false,
+      id: id(), consultationId: tundeCons?.id,
+      patientId: uid.tunde, referringDoctorId: uid.samuel,
+      referralType: 'hospital', hospitalName: 'Lagos State University Teaching Hospital (LASUTH) — Dermatology',
+      specialistType: 'Dermatology Day Unit', urgency: 'routine',
+      reason: 'Chronic plaque psoriasis covering approximately 6% of body surface, partially responsive to topical treatment. For consideration of phototherapy if the current course does not achieve control.',
+      recommendedTests: 'Baseline liver function and full blood count if systemic therapy is considered',
+      letterContent: `Dear Colleague,\n\nMr. Tunde Bakare, 54, has chronic plaque psoriasis affecting his elbows, knees and scalp, approximately 6% body surface area, with nail pitting. There are no joint symptoms.\n\nHe has responded partially to betamethasone with calcipotriol and regular emollients. If control is not achieved on the current course, he may be a candidate for phototherapy.\n\nI have been reviewing him by photograph, which spares him a 90-minute journey each visit.\n\nKind regards,\nDr. Samuel Okeke FMCP`,
     },
-    {
-      id: IDS.pay3,
-      appointmentId: IDS.a1,
-      patientId: IDS.patJames,
-      doctorId: IDS.drAmina,
-      amount: 15, currency: 'USD', status: 'pending',
-      method: null,
-      insuranceClaimed: false,
-    },
-    {
-      id: IDS.pay4,
-      appointmentId: IDS.a8,
-      patientId: IDS.patJames,
-      doctorId: IDS.drKwame,
-      amount: 25, currency: 'USD', status: 'pending',
-      method: null,
-      insuranceClaimed: false,
-    },
-  ]);
+  );
 
-  console.log('✅  Payments created');
+  await Referral.bulkCreate(referrals.filter((r) => r.consultationId));
+  console.log(`✅  ${referrals.length} referrals`);
 
-  // ── PRINT DEMO LOGIN TOKENS ───────────────────────────────────────────────
+  await Payment.bulkCreate(payments);
+  console.log(`✅  ${payments.length} payments`);
 
-  console.log('\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
-  console.log('  DEMO ACCOUNTS — log in with any of these phone numbers');
-  console.log('  (enter the phone, tap Continue — no OTP needed)\n');
+  // ── What you can log in as ──────────────────────────────────────────────
+  const line = '━'.repeat(62);
+  console.log(`\n${line}\n`);
+  console.log('  DEMO ACCOUNTS — enter the phone number, tap Continue.');
+  console.log('  No code needed. Every account has history to look at.\n');
+
   console.log('  PATIENTS');
-  console.log('  ────────');
-  console.log('  James Mwangi (Kenya)       +254712000001');
-  console.log('  Ngozi Obi (Nigeria)        +234812000002');
-  console.log('  Amara Diallo (Guinea)      +233240000003');
-  console.log('  Kebede Alemu (Ethiopia)    +251912000004');
-  console.log('');
-  console.log('  DOCTORS');
-  console.log('  ───────');
-  console.log('  Dr. Amina Hassan (GP)      +254700000001');
-  console.log('  Dr. Kwame Mensah (Cardio)  +233200000002');
-  console.log('  Nurse Fatima Ibrahim       +23480000003');
-  console.log('');
-  console.log('  ADMIN');
-  console.log('  ─────');
-  console.log('  Platform Admin             +254700000099');
-  console.log('\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
+  console.log('  ' + '─'.repeat(58));
+  PATIENTS.forEach((p) => {
+    const appts = appointments.filter((a) => a.patientId === uid[p.key]).length;
+    const rx = prescriptions.filter((r) => r.patientId === uid[p.key]).length;
+    console.log(`  ${p.name.padEnd(18)} ${p.phone.padEnd(16)} ${String(appts).padStart(2)} appts · ${rx} scripts`);
+    console.log(`  ${''.padEnd(18)} ${(p.existingConditions || '').split(',')[0].slice(0, 54)}`);
+  });
+
+  console.log('\n  DOCTORS & STAFF');
+  console.log('  ' + '─'.repeat(58));
+  DOCTORS.forEach((d) => {
+    const mine = appointments.filter((a) => a.doctorId === uid[d.key]);
+    const today = mine.filter((a) => new Date(a.scheduledAt).toDateString() === new Date().toDateString()).length;
+    const tag = d.credentialStatus === 'pending' ? '  ← awaiting approval' : '';
+    console.log(`  ${d.name.padEnd(20)} ${d.phone.padEnd(16)} ${String(today)} today · ${mine.length} total${tag}`);
+  });
+
+  console.log('\n  ADMIN');
+  console.log('  ' + '─'.repeat(58));
+  const pendingCount = DOCTORS.filter((d) => d.credentialStatus === 'pending').length;
+  console.log(`  Platform Admin       +254700000099     ${pendingCount} approvals waiting`);
+
+  console.log(`\n${line}`);
+  console.log('\n  Tip: Dr. Amina Hassan and Dr. Kwame Mensah have the fullest');
+  console.log('       clinic lists. James Mwangi has the deepest patient history.');
+  console.log('       Ngozi Obi has a call already in progress.\n');
   console.log('🌱  Seed complete.\n');
 
   await sequelize.close();
 }
 
 seed().catch((err) => {
-  console.error('Seed failed:', err.message);
+  console.error('\n❌  Seed failed:', err.message);
+  console.error(err);
   process.exit(1);
 });

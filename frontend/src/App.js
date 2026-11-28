@@ -20,71 +20,109 @@ import DoctorDashboard from './pages/doctor/Dashboard';
 import DoctorProfile from './pages/doctor/DoctorProfile';
 import Availability from './pages/doctor/Availability';
 
+// Example / demo
+import DemoCall from './pages/demo/DemoCall';
+
 // Shared
 import ConsultRoom from './pages/ConsultRoom';
 import Appointments from './pages/Appointments';
 import Prescriptions from './pages/Prescriptions';
 import AdminPanel from './pages/AdminPanel';
 
+// ─── Route guards ─────────────────────────────────────────────────────────────
+
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <Splash />;
   if (!user) return <Navigate to="/login" replace />;
-  if (!user.consentGiven && user.role !== 'admin') return <Navigate to="/consent" replace />;
+  // Consent required for non-admin users who haven't agreed yet
+  if (user.role !== 'admin' && !user.consentGiven) {
+    return <Navigate to="/consent" replace />;
+  }
   return children;
 }
 
+// Redirect already-logged-in users away from login
+function PublicRoute({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <Splash />;
+  if (user) return <Navigate to="/dashboard" replace />;
+  return children;
+}
+
+// Render the right dashboard based on role
 function DashboardRoute() {
   const { user } = useAuth();
-  const isDoctor = ['doctor','nurse','health_worker'].includes(user?.role);
-  if (isDoctor) return <DoctorDashboard />;
+  const isDoctor = ['doctor', 'nurse', 'health_worker'].includes(user?.role);
   if (user?.role === 'admin') return <AdminPanel />;
+  if (isDoctor) return <DoctorDashboard />;
   return <PatientDashboard />;
 }
 
 function ProfileRoute() {
   const { user } = useAuth();
-  const isDoctor = ['doctor','nurse','health_worker'].includes(user?.role);
+  const isDoctor = ['doctor', 'nurse', 'health_worker'].includes(user?.role);
   return isDoctor ? <DoctorProfile /> : <PatientProfile />;
 }
 
+// ─── App shell ────────────────────────────────────────────────────────────────
+
 function AppRoutes() {
   const { user } = useAuth();
-  const [showLangPicker, setShowLangPicker] = useState(!localStorage.getItem('tele_lang'));
+  // Language picker: show only if no language stored AND user is not logged in
+  // (logged-in users can change language from settings — don't block their navigation)
+  // The example calls are meant to be opened from a shared link, so they must
+  // never be gated behind the language picker.
+  const isDemo = window.location.pathname.startsWith('/demo');
+
+  const [showLangPicker, setShowLangPicker] = useState(
+    !isDemo && !localStorage.getItem('tele_lang') && !localStorage.getItem('tele_token')
+  );
 
   if (showLangPicker) {
     return (
       <LanguageSelect
         onSelect={() => setShowLangPicker(false)}
-        onBack={localStorage.getItem('tele_lang') ? () => setShowLangPicker(false) : undefined}
+        // Always show Back on language picker so user can dismiss it
+        onBack={() => setShowLangPicker(false)}
       />
     );
   }
 
   return (
     <Routes>
-      <Route path="/login"       element={user ? <Navigate to="/dashboard" /> : <Login />} />
-      <Route path="/consent"     element={<ConsentScreen />} />
-      <Route path="/dashboard"   element={<ProtectedRoute><DashboardRoute /></ProtectedRoute>} />
-      <Route path="/profile"     element={<ProtectedRoute><ProfileRoute /></ProtectedRoute>} />
-      <Route path="/book"        element={<ProtectedRoute><BookConsultation /></ProtectedRoute>} />
+      {/* Public */}
+      <Route path="/login"   element={<PublicRoute><Login /></PublicRoute>} />
+      <Route path="/consent" element={<ConsentScreen />} />
+
+      {/* Example calls — open to anyone, so the app can be demonstrated
+          without an account or a second device */}
+      <Route path="/demo"       element={<DemoCall />} />
+      <Route path="/demo/:mode" element={<DemoCall />} />
+
+      {/* Protected */}
+      <Route path="/dashboard"    element={<ProtectedRoute><DashboardRoute /></ProtectedRoute>} />
+      <Route path="/profile"      element={<ProtectedRoute><ProfileRoute /></ProtectedRoute>} />
+      <Route path="/book"         element={<ProtectedRoute><BookConsultation /></ProtectedRoute>} />
       <Route path="/appointments" element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
-      <Route path="/records"     element={<ProtectedRoute><MedicalRecords /></ProtectedRoute>} />
-      <Route path="/prescriptions" element={<ProtectedRoute><Prescriptions /></ProtectedRoute>} />
-      <Route path="/payments"    element={<ProtectedRoute><Payments /></ProtectedRoute>} />
+      <Route path="/records"      element={<ProtectedRoute><MedicalRecords /></ProtectedRoute>} />
+      <Route path="/prescriptions"element={<ProtectedRoute><Prescriptions /></ProtectedRoute>} />
+      <Route path="/payments"     element={<ProtectedRoute><Payments /></ProtectedRoute>} />
       <Route path="/availability" element={<ProtectedRoute><Availability /></ProtectedRoute>} />
-      <Route path="/patients"    element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
-      <Route path="/admin"       element={<ProtectedRoute><AdminPanel /></ProtectedRoute>} />
-      <Route path="/consult/:id" element={<ProtectedRoute><ConsultRoom /></ProtectedRoute>} />
-      <Route path="*"            element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
+      <Route path="/patients"     element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
+      <Route path="/admin"        element={<ProtectedRoute><AdminPanel /></ProtectedRoute>} />
+      <Route path="/consult/:id"  element={<ProtectedRoute><ConsultRoom /></ProtectedRoute>} />
+
+      {/* Fallback */}
+      <Route path="*" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
     </Routes>
   );
 }
 
 function Splash() {
   return (
-    <div style={{ minHeight: '100vh', background: 'linear-gradient(135deg, #1e3a5f 0%, #0d9488 100%)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ width: 48, height: 48, border: '3px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+    <div style={{ minHeight: '100vh', background: 'linear-gradient(145deg, #000 0%, #1a1a1a 35%, #5c5c5c 72%, #b4b4b4 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ width: 44, height: 44, border: '3px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
     </div>
   );
 }

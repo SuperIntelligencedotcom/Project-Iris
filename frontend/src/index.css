@@ -1,17 +1,138 @@
+/* ─── Reset ─────────────────────────────────────────────────────────────────── */
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; -webkit-font-smoothing: antialiased; }
-button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #1e3a5f; outline-offset: 2px; }
-input, textarea, select { font-family: inherit; }
 
-@keyframes spin { to { transform: rotate(360deg); } }
-@keyframes bounce {
-  0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
-  40% { transform: scale(1); opacity: 1; }
+:root {
+  --g-0:    #ffffff;
+  --g-50:   #fafafa;
+  --g-75:   #f5f5f5;
+  --g-100:  #f2f2f2;
+  --g-150:  #eaeaea;
+  --g-200:  #e4e4e4;
+  --g-300:  #c9c9c9;
+  --g-400:  #9a9a9a;
+  --g-500:  #6b6b6b;
+  --g-600:  #4a4a4a;
+  --g-700:  #2e2e2e;
+  --g-800:  #1c1c1c;
+  --g-900:  #111111;
+  --g-1000: #000000;
+
+  --grad-ink-down:   linear-gradient(160deg, #000 0%, #1c1c1c 48%, #4a4a4a 100%);
+  --grad-ink-across: linear-gradient(100deg, #000 0%, #141414 42%, #3a3a3a 72%, #6b6b6b 100%);
+  --grad-paper-down: linear-gradient(180deg, #fff 0%, #f5f5f5 55%, #e4e4e4 100%);
+  --grad-rail:       linear-gradient(185deg, #0a0a0a 0%, #161616 55%, #262626 100%);
+  --grad-stage:      radial-gradient(120% 90% at 50% 18%, #2a2a2a 0%, #101010 55%, #000 100%);
 }
 
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--g-75);
+  color: var(--g-800);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+input, textarea, select, button { font-family: inherit; }
+
+/* Focus: a single black ring — unmistakable, no colour needed */
+button:focus-visible, input:focus-visible, textarea:focus-visible,
+select:focus-visible, a:focus-visible {
+  outline: 2px solid var(--g-900);
+  outline-offset: 2px;
+}
+
+::placeholder { color: var(--g-400); }
+
+/* Slim monochrome scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--g-300) transparent; }
+*::-webkit-scrollbar { width: 9px; height: 9px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: var(--g-300); border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+*::-webkit-scrollbar-thumb:hover { background: var(--g-400); background-clip: content-box; }
+
+/* ─── Fade utilities — the black↔white signature ────────────────────────────── */
+
+/* A hairline that dissolves at both ends */
+.hairline {
+  height: 1px;
+  background: linear-gradient(90deg, rgba(0,0,0,0) 0%, var(--g-300) 18%, var(--g-300) 82%, rgba(0,0,0,0) 100%);
+  border: none;
+}
+
+/* Fades the bottom edge of a scrolling region into the page */
+.fade-bottom { position: relative; }
+.fade-bottom::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 56px;
+  background: linear-gradient(180deg, rgba(255,255,255,0) 0%, #fff 100%);
+  pointer-events: none;
+}
+
+/* Dark surface whose lower edge lifts toward light */
+.ink-fade { background: var(--grad-ink-down); color: #fff; }
+
+/* Paper surface that settles into grey */
+.paper-fade { background: var(--grad-paper-down); }
+
+/* Soft sheen sweeping across a dark panel */
+.sheen { position: relative; overflow: hidden; }
+.sheen::before {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(90% 60% at 15% 0%, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0) 60%);
+  pointer-events: none;
+}
+
+/* ─── Interaction ───────────────────────────────────────────────────────────── */
+.lift { transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease; }
+.lift:hover { transform: translateY(-2px); box-shadow: 0 8px 28px rgba(0,0,0,0.10); border-color: var(--g-300); }
+
+.press { transition: transform 0.1s ease, opacity 0.15s ease; }
+.press:active { transform: scale(0.975); }
+
+/* ─── Animation ─────────────────────────────────────────────────────────────── */
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@keyframes bounce {
+  0%, 80%, 100% { transform: scale(0.6); opacity: 0.35; }
+  40%           { transform: scale(1);   opacity: 1; }
+}
+
+/* Breathing ring — used on live calls instead of a coloured dot */
+@keyframes pulseRing {
+  0%   { box-shadow: 0 0 0 0 rgba(255,255,255,0.35); }
+  70%  { box-shadow: 0 0 0 14px rgba(255,255,255,0); }
+  100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); }
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.25; }
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.fade-up { animation: fadeUp 0.35s ease both; }
+
+/* Voice-call waveform bars */
+@keyframes wave {
+  0%, 100% { transform: scaleY(0.25); }
+  50%      { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* ─── Responsive nav switch ─────────────────────────────────────────────────── */
 @media (max-width: 768px) {
   .sidebar-desktop { display: none !important; }
 }
 @media (min-width: 769px) {
   .bottomnav-mobile { display: none !important; }
+}
+
+/* Stat tiles collapse to two-up on small screens */
+@media (max-width: 640px) {
+  .stats-grid { grid-template-columns: repeat(2, 1fr) !important; }
 }

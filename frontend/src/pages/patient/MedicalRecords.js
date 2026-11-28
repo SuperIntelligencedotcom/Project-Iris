@@ -63,7 +63,7 @@ export default function MedicalRecords() {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Badge label={c.status} color={statusColor[c.status] || 'gray'} />
-                  {expanded === c.id ? <ChevronUp size={16} color="#94a3b8" /> : <ChevronDown size={16} color="#94a3b8" />}
+                  {expanded === c.id ? <ChevronUp size={16} color="#9a9a9a" /> : <ChevronDown size={16} color="#9a9a9a" />}
                 </div>
               </div>
 
@@ -102,7 +102,7 @@ export default function MedicalRecords() {
                       {c.Referrals.map((r) => (
                         <div key={r.id} style={s.rxBlock}>
                           <div style={s.rxMed}>{r.referralType === 'specialist' ? `Referred to: ${r.specialistType}` : r.referralType === 'hospital' ? `Hospital: ${r.hospitalName}` : `Tests: ${r.recommendedTests}`}</div>
-                          {r.reason && <div style={{ fontSize: 13, color: '#64748b' }}>Reason: {r.reason}</div>}
+                          {r.reason && <div style={{ fontSize: 13, color: '#6b6b6b' }}>Reason: {r.reason}</div>}
                         </div>
                       ))}
                     </div>
@@ -124,19 +124,19 @@ export default function MedicalRecords() {
 
           {records.testResults.length === 0 ? (
             <div style={s.uploadArea} onClick={() => document.getElementById('test-upload').click()}>
-              <Upload size={32} color="#cbd5e1" />
-              <p style={{ color: '#94a3b8', margin: '8px 0 0', fontSize: 14 }}>Upload test results, lab reports or scans</p>
+              <Upload size={32} color="#c9c9c9" />
+              <p style={{ color: '#9a9a9a', margin: '8px 0 0', fontSize: 14 }}>Upload test results, lab reports or scans</p>
             </div>
           ) : (
             records.testResults.map((t) => (
               <div key={t.id} style={s.testRow}>
-                <FileText size={18} color="#1e3a5f" />
+                <FileText size={18} color="#111111" />
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600, color: '#1e293b', fontSize: 14 }}>{t.testName}</div>
-                  <div style={{ color: '#94a3b8', fontSize: 12 }}>{t.date}</div>
+                  <div style={{ fontWeight: 600, color: '#1c1c1c', fontSize: 14 }}>{t.testName}</div>
+                  <div style={{ color: '#9a9a9a', fontSize: 12 }}>{t.date}</div>
                 </div>
                 {t.fileUrl && (
-                  <a href={`http://localhost:5001${t.fileUrl}`} target="_blank" rel="noreferrer" style={{ color: '#1e3a5f', fontSize: 13, fontWeight: 600, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <a href={`http://localhost:5001${t.fileUrl}`} target="_blank" rel="noreferrer" style={{ color: '#111111', fontSize: 13, fontWeight: 600, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
                     <Download size={14} /> View
                   </a>
                 )}
@@ -150,23 +150,23 @@ export default function MedicalRecords() {
 }
 
 function Skeleton() {
-  return <div style={{ height: 60, background: '#f1f5f9', borderRadius: 8, margin: '8px 0' }} />;
+  return <div style={{ height: 60, background: '#f2f2f2', borderRadius: 8, margin: '8px 0' }} />;
 }
 
 const s = {
   tabs: { display: 'flex', gap: 8, marginBottom: 20 },
-  tab: { display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 8, border: '1.5px solid #e2e8f0', background: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500, color: '#64748b' },
-  tabActive: { background: '#1e3a5f', color: '#fff', border: '1.5px solid #1e3a5f' },
-  empty: { color: '#94a3b8', textAlign: 'center', padding: '32px 0', fontSize: 14 },
-  consultCard: { borderBottom: '1px solid #f1f5f9' },
+  tab: { display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 8, border: '1.5px solid #e4e4e4', background: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500, color: '#6b6b6b' },
+  tabActive: { background: '#111111', color: '#fff', border: '1.5px solid #111111' },
+  empty: { color: '#9a9a9a', textAlign: 'center', padding: '32px 0', fontSize: 14 },
+  consultCard: { borderBottom: '1px solid #f2f2f2' },
   consultHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 0', cursor: 'pointer' },
-  consultTitle: { fontWeight: 700, color: '#1e293b', fontSize: 14 },
-  consultDate: { color: '#94a3b8', fontSize: 12, marginTop: 2 },
+  consultTitle: { fontWeight: 700, color: '#1c1c1c', fontSize: 14 },
+  consultDate: { color: '#9a9a9a', fontSize: 12, marginTop: 2 },
   consultBody: { padding: '0 0 16px' },
-  subheading: { fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 },
-  rxBlock: { background: '#f8fafc', borderRadius: 8, padding: '10px 12px', marginBottom: 8 },
-  rxMed: { fontSize: 14, color: '#1e293b', fontWeight: 500 },
-  downloadBtn: { display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: '#1e3a5f', cursor: 'pointer', fontSize: 13, fontWeight: 600, marginTop: 6, padding: 0 },
-  uploadArea: { border: '2px dashed #e2e8f0', borderRadius: 10, padding: '40px', textAlign: 'center', cursor: 'pointer', marginBottom: 16 },
-  testRow: { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid #f1f5f9' },
+  subheading: { fontSize: 12, fontWeight: 700, color: '#6b6b6b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 },
+  rxBlock: { background: '#fafafa', borderRadius: 8, padding: '10px 12px', marginBottom: 8 },
+  rxMed: { fontSize: 14, color: '#1c1c1c', fontWeight: 500 },
+  downloadBtn: { display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: '#111111', cursor: 'pointer', fontSize: 13, fontWeight: 600, marginTop: 6, padding: 0 },
+  uploadArea: { border: '2px dashed #e4e4e4', borderRadius: 10, padding: '40px', textAlign: 'center', cursor: 'pointer', marginBottom: 16 },
+  testRow: { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: '1px solid #f2f2f2' },
 };

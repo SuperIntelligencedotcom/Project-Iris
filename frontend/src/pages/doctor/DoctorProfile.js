@@ -74,7 +74,7 @@ export default function DoctorProfile() {
             {user?.profilePhoto ? (
               <img src={`http://localhost:5001${user.profilePhoto}`} alt="profile" style={s.photoImg} />
             ) : (
-              <User size={40} color="#94a3b8" />
+              <User size={40} color="#9a9a9a" />
             )}
           </div>
           <div>
@@ -134,11 +134,11 @@ export default function DoctorProfile() {
 
 const s = {
   photoSection: { display: 'flex', alignItems: 'center', gap: 20 },
-  photoCircle: { width: 80, height: 80, borderRadius: '50%', background: '#f1f5f9', border: '2px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 },
+  photoCircle: { width: 80, height: 80, borderRadius: '50%', background: '#f2f2f2', border: '2px solid #e4e4e4', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 },
   photoImg: { width: '100%', height: '100%', objectFit: 'cover' },
-  photoBtn: { display: 'flex', alignItems: 'center', gap: 6, background: '#f1f5f9', border: '1.5px solid #e2e8f0', borderRadius: 8, padding: '8px 14px', cursor: 'pointer', fontWeight: 600, fontSize: 13, color: '#334155' },
-  photoHint: { fontSize: 12, color: '#94a3b8', margin: '4px 0 0' },
+  photoBtn: { display: 'flex', alignItems: 'center', gap: 6, background: '#f2f2f2', border: '1.5px solid #e4e4e4', borderRadius: 8, padding: '8px 14px', cursor: 'pointer', fontWeight: 600, fontSize: 13, color: '#2e2e2e' },
+  photoHint: { fontSize: 12, color: '#9a9a9a', margin: '4px 0 0' },
   grid2: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' },
-  label: { display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 6 },
-  select: { width: '100%', padding: '10px 12px', borderRadius: 8, border: '1.5px solid #e2e8f0', fontSize: 14, outline: 'none', background: '#fff', boxSizing: 'border-box', marginBottom: 14 },
+  label: { display: 'block', fontSize: 13, fontWeight: 600, color: '#2e2e2e', marginBottom: 6 },
+  select: { width: '100%', padding: '10px 12px', borderRadius: 8, border: '1.5px solid #e4e4e4', fontSize: 14, outline: 'none', background: '#fff', boxSizing: 'border-box', marginBottom: 14 },
 };

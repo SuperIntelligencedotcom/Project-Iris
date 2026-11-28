@@ -83,7 +83,7 @@ export default function Appointments() {
                   <div style={s.apptDetails}>
                     <TypeIcon size={12} /> {a.consultationType}
                     {a.reason && <> · {a.reason}</>}
-                    {a.triageLevel !== 'routine' && <span style={{ color: a.triageLevel === 'emergency' ? '#dc2626' : '#f59e0b', fontWeight: 600 }}> · {a.triageLevel}</span>}
+                    {a.triageLevel !== 'routine' && <span style={{ color: a.triageLevel === 'emergency' ? '#111111' : '#4a4a4a', fontWeight: 600 }}> · {a.triageLevel}</span>}
                   </div>
                 </div>
               </div>
@@ -111,25 +111,25 @@ export default function Appointments() {
 }
 
 function Skeleton() {
-  return <div style={{ height: 72, background: '#f1f5f9', borderRadius: 8, margin: '8px 0' }} />;
+  return <div style={{ height: 72, background: '#f2f2f2', borderRadius: 8, margin: '8px 0' }} />;
 }
 
 const s = {
   filterRow: { display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' },
-  filterBtn: { padding: '7px 14px', borderRadius: 7, border: '1.5px solid #e2e8f0', background: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500, color: '#64748b' },
-  filterActive: { background: '#1e3a5f', color: '#fff', border: '1.5px solid #1e3a5f', fontWeight: 700 },
-  empty: { color: '#94a3b8', textAlign: 'center', padding: '32px 0', fontSize: 14 },
-  apptCard: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '14px 0', borderBottom: '1px solid #f1f5f9', gap: 10 },
+  filterBtn: { padding: '7px 14px', borderRadius: 7, border: '1.5px solid #e4e4e4', background: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 500, color: '#6b6b6b' },
+  filterActive: { background: '#111111', color: '#fff', border: '1.5px solid #111111', fontWeight: 700 },
+  empty: { color: '#9a9a9a', textAlign: 'center', padding: '32px 0', fontSize: 14 },
+  apptCard: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '14px 0', borderBottom: '1px solid #f2f2f2', gap: 10 },
   apptLeft: { display: 'flex', gap: 14, flex: 1, minWidth: 0 },
   apptDateBlock: { width: 52, flexShrink: 0, textAlign: 'center' },
-  apptDay: { fontSize: 12, fontWeight: 700, color: '#1e3a5f' },
-  apptTime: { fontSize: 13, fontWeight: 700, color: '#1e293b' },
+  apptDay: { fontSize: 12, fontWeight: 700, color: '#111111' },
+  apptTime: { fontSize: 13, fontWeight: 700, color: '#1c1c1c' },
   apptInfo: { flex: 1, minWidth: 0 },
-  apptPerson: { fontWeight: 700, color: '#1e293b', fontSize: 14 },
-  apptSpec: { color: '#64748b', fontSize: 12, marginTop: 1 },
-  apptDetails: { display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#64748b', marginTop: 3, flexWrap: 'wrap' },
+  apptPerson: { fontWeight: 700, color: '#1c1c1c', fontSize: 14 },
+  apptSpec: { color: '#6b6b6b', fontSize: 12, marginTop: 1 },
+  apptDetails: { display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: '#6b6b6b', marginTop: 3, flexWrap: 'wrap' },
   apptRight: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, flexShrink: 0 },
   apptActions: { display: 'flex', gap: 6 },
-  joinBtn: { display: 'flex', alignItems: 'center', gap: 4, background: '#1e3a5f', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 600 },
-  cancelBtn: { display: 'flex', alignItems: 'center', background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: 6, padding: '5px 8px', cursor: 'pointer' },
+  joinBtn: { display: 'flex', alignItems: 'center', gap: 4, background: '#111111', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 600 },
+  cancelBtn: { display: 'flex', alignItems: 'center', background: '#eaeaea', color: '#111111', border: 'none', borderRadius: 6, padding: '5px 8px', cursor: 'pointer' },
 };

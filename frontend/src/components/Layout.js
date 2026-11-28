@@ -45,6 +45,7 @@ export default function Layout({ children, title, back }) {
         return (
           <button
             key={item.path}
+            className="press"
             style={{ ...styles.navItem, ...(active ? styles.navItemActive : {}) }}
             onClick={() => { navigate(item.path); onClick?.(); }}
           >
@@ -174,10 +175,10 @@ export default function Layout({ children, title, back }) {
 }
 
 const styles = {
-  shell: { display: 'flex', minHeight: '100vh', background: '#f1f5f9' },
+  shell: { display: 'flex', minHeight: '100vh', background: '#f5f5f5' },
 
   // Sidebar
-  sidebar: { width: 232, background: '#1e3a5f', display: 'flex', flexDirection: 'column', flexShrink: 0, position: 'sticky', top: 0, height: '100vh', overflowY: 'auto' },
+  sidebar: { width: 232, background: 'linear-gradient(185deg, #000 0%, #141414 55%, #262626 100%)', display: 'flex', flexDirection: 'column', flexShrink: 0, position: 'sticky', top: 0, height: '100vh', overflowY: 'auto' },
   sidebarTop: { display: 'flex', alignItems: 'center', gap: 10, padding: '22px 20px 18px', borderBottom: '1px solid rgba(255,255,255,0.08)' },
   logoText: { color: '#fff', fontWeight: 800, fontSize: 15, letterSpacing: '-0.01em' },
   userChip: { display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', margin: '10px', background: 'rgba(255,255,255,0.07)', borderRadius: 10 },
@@ -185,38 +186,38 @@ const styles = {
   userChipName: { color: '#fff', fontWeight: 700, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
   userChipRole: { color: 'rgba(255,255,255,0.5)', fontSize: 11, textTransform: 'capitalize' },
   nav: { flex: 1, padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 1 },
-  navItem: { display: 'flex', alignItems: 'center', gap: 11, padding: '10px 12px', borderRadius: 8, border: 'none', background: 'none', color: 'rgba(255,255,255,0.6)', cursor: 'pointer', fontSize: 13, fontWeight: 500, textAlign: 'left', width: '100%', transition: 'background 0.12s, color 0.12s' },
-  navItemActive: { background: 'rgba(255,255,255,0.13)', color: '#fff', fontWeight: 700 },
+  navItem: { display: 'flex', alignItems: 'center', gap: 11, padding: '10px 12px', borderRadius: 8, border: 'none', background: 'none', color: 'rgba(255,255,255,0.6)', cursor: 'pointer', fontSize: 14, fontWeight: 500, textAlign: 'left', width: '100%', transition: 'background 0.12s, color 0.12s' },
+  navItemActive: { background: '#fff', color: '#000', fontWeight: 700 },
   navLabel: { whiteSpace: 'nowrap' },
   signOutBtn: { display: 'flex', alignItems: 'center', gap: 10, margin: '8px 10px 16px', padding: '11px 12px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.65)', cursor: 'pointer', fontSize: 13, fontWeight: 600, transition: 'all 0.15s' },
 
   // Mobile overlay + drawer
   mobileOverlay: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 200, display: 'flex' },
-  mobileDrawer: { width: 260, background: '#1e3a5f', height: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto' },
+  mobileDrawer: { width: 260, background: 'linear-gradient(185deg, #000 0%, #141414 55%, #262626 100%)', height: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto' },
   mobileDrawerTop: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 14px 0' },
   closeDrawerBtn: { background: 'none', border: 'none', color: 'rgba(255,255,255,0.6)', cursor: 'pointer', padding: 6 },
   mobileNav: { flex: 1, padding: '12px 10px', display: 'flex', flexDirection: 'column', gap: 1 },
   mobileSignOut: { display: 'flex', alignItems: 'center', gap: 10, margin: '8px 10px 20px', padding: '12px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.65)', cursor: 'pointer', fontSize: 14, fontWeight: 600 },
 
   // Top bar
-  topBar: { background: '#fff', borderBottom: '1px solid #e2e8f0', padding: '0 20px', height: 58, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, position: 'sticky', top: 0, zIndex: 50 },
+  topBar: { background: 'rgba(255,255,255,0.92)', backdropFilter: 'blur(8px)', borderBottom: '1px solid #eaeaea', padding: '0 20px', height: 58, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, position: 'sticky', top: 0, zIndex: 50 },
   topLeft: { display: 'flex', alignItems: 'center', gap: 8 },
-  hamburger: { background: 'none', border: 'none', cursor: 'pointer', color: '#475569', display: 'flex', padding: 4, borderRadius: 6, marginRight: 4 },
-  backBtn: { display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', cursor: 'pointer', color: '#475569', padding: '4px 6px', borderRadius: 6, fontSize: 14, fontWeight: 600 },
+  hamburger: { background: 'none', border: 'none', cursor: 'pointer', color: '#4a4a4a', display: 'flex', padding: 4, borderRadius: 6, marginRight: 4 },
+  backBtn: { display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', cursor: 'pointer', color: '#4a4a4a', padding: '4px 6px', borderRadius: 6, fontSize: 14, fontWeight: 600 },
   backLabel: { fontSize: 14 },
-  pageTitle: { fontSize: 16, fontWeight: 700, color: '#1e293b', margin: 0 },
+  pageTitle: { fontSize: 16, fontWeight: 700, color: '#1c1c1c', margin: 0 },
   topRight: { display: 'flex', alignItems: 'center', gap: 8 },
-  topUserName: { fontSize: 13, color: '#64748b', fontWeight: 500, maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  topAvatar: { width: 32, height: 32, borderRadius: '50%', background: '#1e3a5f', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13, flexShrink: 0 },
-  topSignOut: { display: 'flex', alignItems: 'center', padding: '7px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', color: '#64748b', flexShrink: 0 },
+  topUserName: { fontSize: 13, color: '#6b6b6b', fontWeight: 500, maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  topAvatar: { width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(145deg, #3a3a3a, #000)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13, flexShrink: 0 },
+  topSignOut: { display: 'flex', alignItems: 'center', padding: '7px', borderRadius: 8, border: '1px solid #e4e4e4', background: '#fafafa', cursor: 'pointer', color: '#6b6b6b', flexShrink: 0 },
 
   // Main
   main: { flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' },
   content: { flex: 1, padding: '20px', overflowY: 'auto', paddingBottom: 90 },
 
   // Bottom nav
-  bottomNav: { position: 'fixed', bottom: 0, left: 0, right: 0, background: '#fff', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-around', alignItems: 'center', padding: '8px 4px 14px', zIndex: 100 },
-  bottomItem: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, padding: '4px 8px', background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', minWidth: 48 },
-  bottomItemActive: { color: '#1e3a5f' },
-  bottomLabel: { fontSize: 10, fontWeight: 500 },
+  bottomNav: { position: 'fixed', bottom: 0, left: 0, right: 0, background: '#fff', borderTop: '1px solid #e4e4e4', display: 'flex', justifyContent: 'space-around', alignItems: 'center', padding: '8px 4px 14px', zIndex: 100 },
+  bottomItem: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, padding: '4px 8px', background: 'none', border: 'none', cursor: 'pointer', color: '#9a9a9a', minWidth: 48 },
+  bottomItemActive: { color: '#000' },
+  bottomLabel: { fontSize: 10, fontWeight: 600 },
 };

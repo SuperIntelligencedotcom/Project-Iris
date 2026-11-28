@@ -1,139 +1,159 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Calendar, FileText, CreditCard, Stethoscope, AlertTriangle, CheckCircle, Clock, ArrowRight } from 'lucide-react';
+import { Video, Phone, MessageSquare, Pill, FileText, CreditCard, Calendar, ArrowRight } from 'lucide-react';
 import Layout from '../../components/Layout';
-import Card, { Badge, SectionHeader } from '../../components/Card';
+import Card, { LiveDot } from '../../components/Card';
 import { useAuth } from '../../context/AuthContext';
+import { c, grad, shadow, radius } from '../../theme';
 
-const statusColor = { confirmed: 'blue', active: 'green', completed: 'gray', cancelled: 'red', pending: 'yellow', waiting: 'yellow' };
+const TYPE_ICON = { video: Video, voice: Phone, text: MessageSquare };
+const TYPE_WORD = { video: 'Video call', voice: 'Phone call', text: 'Text chat' };
 
 export default function PatientDashboard() {
   const { user, API } = useAuth();
   const navigate = useNavigate();
   const [appointments, setAppointments] = useState([]);
-  const [prescriptions, setPrescriptions] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([
-      axios.get(`${API}/appointments`).catch(() => ({ data: [] })),
-      axios.get(`${API}/patients/me/prescriptions`).catch(() => ({ data: [] })),
-    ]).then(([appts, rxs]) => {
-      setAppointments(appts.data.slice(0, 3));
-      setPrescriptions(rxs.data.slice(0, 2));
-      setLoading(false);
-    });
+    axios.get(`${API}/appointments`)
+      .then(({ data }) => setAppointments(data))
+      .catch(() => setAppointments([]))
+      .finally(() => setLoading(false));
   }, [API]);
 
-  const upcoming = appointments.filter((a) => ['confirmed','pending'].includes(a.status));
+  // The one appointment that matters: live now, or the soonest one coming up.
+  const live = appointments.find((a) => a.status === 'active');
+  const next = live || appointments
+    .filter((a) => ['confirmed', 'pending'].includes(a.status) && new Date(a.scheduledAt) > new Date(Date.now() - 36e5))
+    .sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt))[0];
+
+  const firstName = user?.name?.split(' ')[0] || '';
 
   return (
-    <Layout title="Dashboard">
-      {/* Welcome */}
-      <div style={s.hero}>
-        <div>
-          <div style={s.heroGreeting}>Good day,</div>
-          <div style={s.heroName}>{user?.name}</div>
+    <Layout title="Home">
+      {/* ── Greeting ─────────────────────────────────────────────────────── */}
+      <div className="sheen" style={st.hero}>
+        <div style={{ position: 'relative' }}>
+          <div style={st.heroHi}>Hello,</div>
+          <div style={st.heroName}>{firstName}</div>
         </div>
-        <button style={s.heroBtn} onClick={() => navigate('/book')}>
-          Book Consultation <ArrowRight size={16} />
-        </button>
       </div>
 
-      {/* Stats row */}
-      <div style={s.statsRow}>
-        <StatCard icon={Calendar} label="Upcoming" value={upcoming.length} color="#1e3a5f" onClick={() => navigate('/appointments')} />
-        <StatCard icon={Stethoscope} label="Prescriptions" value={prescriptions.length} color="#0d9488" onClick={() => navigate('/prescriptions')} />
-        <StatCard icon={FileText} label="Records" value="View" color="#7c3aed" onClick={() => navigate('/records')} />
-        <StatCard icon={CreditCard} label="Payments" value="View" color="#b45309" onClick={() => navigate('/payments')} />
-      </div>
-
-      {/* Upcoming appointments */}
-      <Card style={{ marginBottom: 20 }}>
-        <SectionHeader title="Upcoming Appointments" icon={Calendar} action={() => navigate('/appointments')} actionLabel="See all" />
-        {loading ? <Skeleton /> : upcoming.length === 0 ? (
-          <EmptyState icon={Calendar} message="No upcoming appointments" action={() => navigate('/book')} actionLabel="Book now" />
-        ) : upcoming.map((a) => (
-          <div key={a.id} style={s.apptRow} onClick={() => navigate(`/consult/${a.roomId || a.id}`)}>
-            <div style={s.apptTime}>
-              <div style={s.apptDate}>{new Date(a.scheduledAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div>
-              <div style={s.apptHour}>{new Date(a.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-            </div>
-            <div style={s.apptInfo}>
-              <div style={s.apptDoctor}>Dr. {a.doctor?.name || '—'}</div>
-              <div style={s.apptSpec}>{a.doctor?.doctorProfile?.specialization || 'General'} · {a.consultationType}</div>
-            </div>
-            <Badge label={a.status} color={statusColor[a.status] || 'gray'} />
-          </div>
-        ))}
-      </Card>
-
-      {/* Active prescriptions */}
-      {prescriptions.length > 0 && (
-        <Card>
-          <SectionHeader title="Active Prescriptions" icon={Stethoscope} action={() => navigate('/prescriptions')} actionLabel="See all" />
-          {prescriptions.map((rx) => {
-            const meds = Array.isArray(rx.medications) ? rx.medications : JSON.parse(rx.medications || '[]');
-            return (
-              <div key={rx.id} style={s.rxRow}>
-                <CheckCircle size={16} color="#16a34a" />
-                <div>
-                  <div style={s.rxName}>{meds[0]?.name}{meds.length > 1 ? ` +${meds.length - 1} more` : ''}</div>
-                  {rx.validUntil && <div style={s.rxExpiry}>Expires {rx.validUntil}</div>}
-                </div>
-              </div>
-            );
-          })}
+      {/* ── The one big thing: your next appointment ──────────────────────── */}
+      {loading ? (
+        <div style={st.skeleton} />
+      ) : next ? (
+        <NextAppointment appt={next} isLive={!!live} onJoin={() => navigate(`/consult/${next.roomId || next.id}`)} />
+      ) : (
+        <Card style={{ marginBottom: 16, textAlign: 'center', padding: '34px 20px' }}>
+          <Calendar size={30} color="#c9c9c9" strokeWidth={1.5} />
+          <p style={{ color: c.muted, margin: '12px 0 18px', fontSize: 15 }}>You have no appointments booked.</p>
+          <button className="press" style={st.bigBtn} onClick={() => navigate('/book')}>
+            See a doctor <ArrowRight size={18} />
+          </button>
         </Card>
       )}
+
+      {/* ── Book — always available, always obvious ───────────────────────── */}
+      <button className="press" style={st.bookBar} onClick={() => navigate('/book')}>
+        <span>See a doctor</span>
+        <ArrowRight size={18} />
+      </button>
+
+      {/* ── Three plain shortcuts. Nothing else. ──────────────────────────── */}
+      <div style={st.tiles}>
+        <Tile icon={Pill}       label="My medicines" onClick={() => navigate('/prescriptions')} />
+        <Tile icon={FileText}   label="My records"   onClick={() => navigate('/records')} />
+        <Tile icon={CreditCard} label="Payments"     onClick={() => navigate('/payments')} />
+      </div>
+
+      {/* First time here? Watch what a call looks like before booking one. */}
+      <button className="press" style={st.demoLink} onClick={() => navigate('/demo')}>
+        Never done this before? See an example call
+      </button>
     </Layout>
   );
 }
 
-function StatCard({ icon: Icon, label, value, color, onClick }) {
+/** The hero card: who, when, and one button the size of a thumb. */
+function NextAppointment({ appt, isLive, onJoin }) {
+  const when = new Date(appt.scheduledAt);
+  const Icon = TYPE_ICON[appt.consultationType] || Video;
+  const today = when.toDateString() === new Date().toDateString();
+
+  const dayLabel = isLive ? 'Happening now'
+    : today ? `Today at ${when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+    : `${when.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} at ${when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+
+  // You can join a live call, or one starting within 15 minutes.
+  const joinable = isLive || (when - Date.now()) < 15 * 60000;
+
   return (
-    <div style={{ ...s.statCard, borderTop: `3px solid ${color}` }} onClick={onClick}>
-      <Icon size={20} color={color} />
-      <div style={s.statValue}>{value}</div>
-      <div style={s.statLabel}>{label}</div>
-    </div>
+    <Card padding={0} style={{ marginBottom: 16, overflow: 'hidden' }}>
+      <div style={st.nextTop}>
+        <div style={st.nextLabel}>
+          {isLive && <LiveDot />}
+          {isLive ? 'Your doctor is waiting' : 'Your next appointment'}
+        </div>
+        <div style={st.nextWhen}>{dayLabel}</div>
+
+        <div style={st.doctorRow}>
+          <div style={st.avatar}>{appt.doctor?.name?.[0]?.toUpperCase() || 'D'}</div>
+          <div style={{ minWidth: 0 }}>
+            <div style={st.doctorName}>Dr. {appt.doctor?.name?.replace(/^Dr\.?\s*/i, '') || '—'}</div>
+            <div style={st.doctorMeta}>
+              <Icon size={13} strokeWidth={2} /> {TYPE_WORD[appt.consultationType] || 'Video call'}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style={st.nextFoot}>
+        <button className="press" style={{ ...st.bigBtn, width: '100%', opacity: joinable ? 1 : 0.4, cursor: joinable ? 'pointer' : 'not-allowed' }} onClick={joinable ? onJoin : undefined} disabled={!joinable}>
+          <Icon size={19} strokeWidth={2} /> {isLive ? 'Join now' : 'Start appointment'}
+        </button>
+        {!joinable && <p style={st.footHint}>The button turns on 15 minutes before your time.</p>}
+      </div>
+    </Card>
   );
 }
 
-function EmptyState({ icon: Icon, message, action, actionLabel }) {
+function Tile({ icon: Icon, label, onClick }) {
   return (
-    <div style={s.empty}>
-      <Icon size={32} color="#cbd5e1" />
-      <p style={{ color: '#94a3b8', margin: '8px 0 12px', fontSize: 14 }}>{message}</p>
-      {action && <button style={s.emptyBtn} onClick={action}>{actionLabel}</button>}
-    </div>
+    <button className="lift press" style={st.tile} onClick={onClick}>
+      <Icon size={22} color={c.ink} strokeWidth={1.7} />
+      <span style={st.tileLabel}>{label}</span>
+    </button>
   );
 }
 
-function Skeleton() {
-  return <div style={{ height: 60, background: '#f1f5f9', borderRadius: 8, margin: '8px 0' }} />;
-}
+const st = {
+  hero: { background: grad.inkAcross, borderRadius: radius.lg, padding: '26px 24px', marginBottom: 16, boxShadow: shadow.md },
+  heroHi: { color: 'rgba(255,255,255,0.6)', fontSize: 14 },
+  heroName: { color: '#fff', fontSize: 26, fontWeight: 800, marginTop: 2, letterSpacing: '-0.02em' },
 
-const s = {
-  hero: { background: 'linear-gradient(135deg, #1e3a5f, #0d9488)', borderRadius: 14, padding: '24px', marginBottom: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
-  heroGreeting: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
-  heroName: { color: '#fff', fontSize: 22, fontWeight: 800, marginTop: 2 },
-  heroBtn: { background: '#fff', color: '#1e3a5f', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, fontSize: 14 },
-  statsRow: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 },
-  statCard: { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '14px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 4 },
-  statValue: { fontSize: 20, fontWeight: 800, color: '#1e293b' },
-  statLabel: { fontSize: 12, color: '#64748b' },
-  apptRow: { display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0', borderBottom: '1px solid #f1f5f9', cursor: 'pointer' },
-  apptTime: { width: 48, textAlign: 'center', flexShrink: 0 },
-  apptDate: { fontSize: 13, fontWeight: 700, color: '#1e3a5f' },
-  apptHour: { fontSize: 11, color: '#94a3b8' },
-  apptInfo: { flex: 1 },
-  apptDoctor: { fontWeight: 600, color: '#1e293b', fontSize: 14 },
-  apptSpec: { fontSize: 12, color: '#64748b', marginTop: 2, textTransform: 'capitalize' },
-  rxRow: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderBottom: '1px solid #f1f5f9' },
-  rxName: { fontWeight: 600, color: '#1e293b', fontSize: 14 },
-  rxExpiry: { fontSize: 12, color: '#64748b' },
-  empty: { textAlign: 'center', padding: '32px 0' },
-  emptyBtn: { background: '#1e3a5f', color: '#fff', border: 'none', borderRadius: 8, padding: '8px 20px', cursor: 'pointer', fontWeight: 600, fontSize: 13 },
+  skeleton: { height: 196, background: '#eaeaea', borderRadius: radius.md, marginBottom: 16 },
+
+  nextTop: { padding: '20px 20px 18px' },
+  nextLabel: { display: 'flex', alignItems: 'center', gap: 7, fontSize: 11, fontWeight: 700, color: c.faint, textTransform: 'uppercase', letterSpacing: '0.07em' },
+  nextWhen: { fontSize: 21, fontWeight: 800, color: c.ink, margin: '8px 0 18px', letterSpacing: '-0.02em' },
+  doctorRow: { display: 'flex', alignItems: 'center', gap: 13 },
+  avatar: { width: 46, height: 46, borderRadius: '50%', background: 'linear-gradient(145deg, #3a3a3a, #000)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 18, flexShrink: 0 },
+  doctorName: { fontSize: 16, fontWeight: 700, color: c.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+  doctorMeta: { display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, color: c.muted, marginTop: 3 },
+
+  nextFoot: { padding: '0 20px 20px' },
+  footHint: { margin: '9px 0 0', fontSize: 12, color: c.faint, textAlign: 'center' },
+
+  bigBtn: { background: grad.inkDown, color: '#fff', border: '1px solid #000', borderRadius: radius.sm, padding: '16px 24px', fontSize: 16, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 9 },
+
+  bookBar: { width: '100%', background: '#fff', border: `1.5px solid ${c.ink}`, borderRadius: radius.sm, padding: '15px 20px', fontSize: 15, fontWeight: 700, color: c.ink, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
+
+  tiles: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 },
+  tile: { background: '#fff', border: `1px solid ${c.line}`, borderRadius: radius.md, padding: '20px 12px', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, boxShadow: shadow.sm },
+  tileLabel: { fontSize: 13, fontWeight: 600, color: c.body, textAlign: 'center' },
+
+  demoLink: { display: 'block', width: '100%', background: 'none', border: 'none', color: c.muted, fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: '20px 0 4px', textAlign: 'center', textDecoration: 'underline', textUnderlineOffset: 3 },
 };

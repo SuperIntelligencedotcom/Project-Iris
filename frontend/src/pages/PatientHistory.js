@@ -81,7 +81,7 @@ export default function PatientHistory() {
                   <div style={styles.doctorName}>Dr. {c.doctor?.name} · {c.doctor?.specialization || 'General'}</div>
                 </div>
                 <div style={styles.rightCol}>
-                  <span style={{ ...styles.badge, background: c.status === 'completed' ? '#16a34a' : '#f59e0b' }}>{c.status}</span>
+                  <span style={{ ...styles.badge, background: c.status === 'completed' ? '#111111' : '#4a4a4a' }}>{c.status}</span>
                   <span style={styles.arrow}>{expanded === c.id ? '▲' : '▼'}</span>
                 </div>
               </div>
@@ -124,50 +124,50 @@ export default function PatientHistory() {
 }
 
 function Chip({ icon, label }) {
-  return <span style={{ background: '#eff6ff', color: '#1e40af', borderRadius: 20, padding: '3px 10px', fontSize: 12, fontWeight: 600 }}>{icon} {label}</span>;
+  return <span style={{ background: '#f5f5f5', color: '#111111', borderRadius: 20, padding: '3px 10px', fontSize: 12, fontWeight: 600 }}>{icon} {label}</span>;
 }
 
 function Detail({ label, value }) {
   return (
     <div style={{ marginBottom: 10 }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: 2 }}>{label}</div>
-      <div style={{ color: '#1e293b', fontSize: 14 }}>{value}</div>
+      <div style={{ fontSize: 12, fontWeight: 700, color: '#6b6b6b', textTransform: 'uppercase', marginBottom: 2 }}>{label}</div>
+      <div style={{ color: '#1c1c1c', fontSize: 14 }}>{value}</div>
     </div>
   );
 }
 
 function Loading() {
-  return <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8' }}>Loading...</div>;
+  return <div style={{ padding: 40, textAlign: 'center', color: '#9a9a9a' }}>Loading...</div>;
 }
 
 const styles = {
-  page: { minHeight: '100vh', background: '#f1f5f9', paddingBottom: 32 },
-  header: { background: 'linear-gradient(135deg, #1e40af, #0d9488)', padding: '20px', display: 'flex', alignItems: 'center', gap: 16 },
+  page: { minHeight: '100vh', background: '#f2f2f2', paddingBottom: 32 },
+  header: { background: 'linear-gradient(100deg, #000 0%, #141414 42%, #3a3a3a 72%, #6b6b6b 100%)', padding: '20px', display: 'flex', alignItems: 'center', gap: 16 },
   back: { background: 'rgba(255,255,255,0.2)', color: '#fff', border: 'none', borderRadius: 10, padding: '8px 14px', cursor: 'pointer', fontWeight: 600 },
   title: { color: '#fff', margin: 0, fontSize: 18, fontWeight: 800 },
   patientCard: { background: '#fff', margin: '16px', borderRadius: 16, padding: '20px', display: 'flex', gap: 16, alignItems: 'flex-start', boxShadow: '0 2px 8px rgba(0,0,0,0.07)' },
   patientAvatar: { fontSize: 52, lineHeight: 1 },
   patientInfo: { flex: 1 },
-  patientName: { fontSize: 20, fontWeight: 800, color: '#1e293b' },
-  patientMeta: { color: '#64748b', fontSize: 14, marginTop: 2 },
+  patientName: { fontSize: 20, fontWeight: 800, color: '#1c1c1c' },
+  patientMeta: { color: '#6b6b6b', fontSize: 14, marginTop: 2 },
   vitals: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 },
-  warningCard: { background: '#fff7ed', borderLeft: '4px solid #f97316', margin: '0 16px 10px', padding: '12px 16px', borderRadius: 10, fontSize: 14 },
-  infoCard: { background: '#eff6ff', borderLeft: '4px solid #3b82f6', margin: '0 16px 10px', padding: '12px 16px', borderRadius: 10, fontSize: 14 },
+  warningCard: { background: '#fafafa', borderLeft: '4px solid #6b6b6b', margin: '0 16px 10px', padding: '12px 16px', borderRadius: 10, fontSize: 14 },
+  infoCard: { background: '#f5f5f5', borderLeft: '4px solid #4a4a4a', margin: '0 16px 10px', padding: '12px 16px', borderRadius: 10, fontSize: 14 },
   section: { padding: '0 16px' },
-  sectionTitle: { fontSize: 16, fontWeight: 700, color: '#1e293b', marginBottom: 12 },
-  empty: { color: '#94a3b8', textAlign: 'center', padding: 24 },
+  sectionTitle: { fontSize: 16, fontWeight: 700, color: '#1c1c1c', marginBottom: 12 },
+  empty: { color: '#9a9a9a', textAlign: 'center', padding: 24 },
   consultCard: { background: '#fff', borderRadius: 14, marginBottom: 10, boxShadow: '0 2px 8px rgba(0,0,0,0.06)', overflow: 'hidden' },
   consultHeader: { padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' },
-  consultDate: { fontWeight: 700, color: '#1e293b', fontSize: 15 },
-  doctorName: { color: '#64748b', fontSize: 13, marginTop: 2 },
+  consultDate: { fontWeight: 700, color: '#1c1c1c', fontSize: 15 },
+  doctorName: { color: '#6b6b6b', fontSize: 13, marginTop: 2 },
   rightCol: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 },
   badge: { color: '#fff', borderRadius: 20, padding: '3px 10px', fontSize: 12, fontWeight: 600 },
-  arrow: { color: '#94a3b8', fontSize: 12 },
-  consultBody: { padding: '0 16px 16px', borderTop: '1px solid #f1f5f9' },
+  arrow: { color: '#9a9a9a', fontSize: 12 },
+  consultBody: { padding: '0 16px 16px', borderTop: '1px solid #f2f2f2' },
   rxSection: { marginTop: 12 },
-  rxCard: { background: '#f8fafc', borderRadius: 10, padding: '12px', marginTop: 8 },
+  rxCard: { background: '#fafafa', borderRadius: 10, padding: '12px', marginTop: 8 },
   rxItem: { display: 'flex', flexDirection: 'column', marginBottom: 6 },
-  rxName: { fontWeight: 700, color: '#1e293b', fontSize: 14 },
-  rxDetail: { color: '#64748b', fontSize: 13 },
-  pdfBtn: { background: '#1e40af', color: '#fff', border: 'none', borderRadius: 8, padding: '8px 16px', cursor: 'pointer', fontSize: 13, fontWeight: 600, marginTop: 8 },
+  rxName: { fontWeight: 700, color: '#1c1c1c', fontSize: 14 },
+  rxDetail: { color: '#6b6b6b', fontSize: 13 },
+  pdfBtn: { background: '#111111', color: '#fff', border: 'none', borderRadius: 8, padding: '8px 16px', cursor: 'pointer', fontSize: 13, fontWeight: 600, marginTop: 8 },
 };

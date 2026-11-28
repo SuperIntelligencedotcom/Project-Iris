@@ -41,7 +41,7 @@ export default function Dashboard() {
 
   const isPendingVerification = user?.role !== 'patient' && user?.credentialStatus === 'pending';
 
-  const statusColor = { waiting: '#f59e0b', active: '#10b981', completed: '#6366f1', cancelled: '#ef4444', scheduled: '#3b82f6' };
+  const statusColor = { waiting: '#4a4a4a', active: '#2e2e2e', completed: '#4a4a4a', cancelled: '#1c1c1c', scheduled: '#4a4a4a' };
 
   return (
     <div style={styles.page}>
@@ -73,16 +73,16 @@ export default function Dashboard() {
       {!isPendingVerification && (
         <div style={styles.actionsGrid}>
           {user?.role === 'patient' && (
-            <ActionCard icon="🩺" label={t('startConsultation')} color="#1e40af" onClick={() => navigate('/consult/new')} />
+            <ActionCard icon="🩺" label={t('startConsultation')} color="#111111" onClick={() => navigate('/consult/new')} />
           )}
           {user?.role === 'patient' && (
-            <ActionCard icon="💊" label={t('prescriptions')} color="#0d9488" onClick={() => navigate('/prescriptions')} />
+            <ActionCard icon="💊" label={t('prescriptions')} color="#3a3a3a" onClick={() => navigate('/prescriptions')} />
           )}
           {['doctor', 'nurse', 'health_worker'].includes(user?.role) && (
-            <ActionCard icon="📋" label={t('myConsultations')} color="#1e40af" onClick={() => navigate('/consultations')} />
+            <ActionCard icon="📋" label={t('myConsultations')} color="#111111" onClick={() => navigate('/consultations')} />
           )}
           {user?.role === 'admin' && (
-            <ActionCard icon="🔎" label={t('verifyCredentials')} color="#7c3aed" onClick={() => navigate('/admin')} />
+            <ActionCard icon="🔎" label={t('verifyCredentials')} color="#2e2e2e" onClick={() => navigate('/admin')} />
           )}
         </div>
       )}
@@ -106,7 +106,7 @@ export default function Dashboard() {
                 </div>
                 <div style={styles.consultDate}>{new Date(c.createdAt).toLocaleDateString()}</div>
               </div>
-              <span style={{ ...styles.statusBadge, background: statusColor[c.status] || '#94a3b8' }}>
+              <span style={{ ...styles.statusBadge, background: statusColor[c.status] || '#9a9a9a' }}>
                 {c.status}
               </span>
             </div>
@@ -127,24 +127,24 @@ function ActionCard({ icon, label, color, onClick }) {
 }
 
 const styles = {
-  page: { minHeight: '100vh', background: '#f1f5f9', paddingBottom: 32 },
-  topBar: { background: 'linear-gradient(135deg, #1e40af, #0d9488)', padding: '24px 20px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' },
+  page: { minHeight: '100vh', background: '#f2f2f2', paddingBottom: 32 },
+  topBar: { background: 'linear-gradient(100deg, #000 0%, #141414 42%, #3a3a3a 72%, #6b6b6b 100%)', padding: '24px 20px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' },
   greeting: { color: 'rgba(255,255,255,0.8)', fontSize: 13 },
   userName: { color: '#fff', fontSize: 22, fontWeight: 800, marginTop: 2 },
   roleTag: { background: 'rgba(255,255,255,0.2)', color: '#fff', borderRadius: 20, padding: '3px 12px', fontSize: 12, display: 'inline-block', marginTop: 6, textTransform: 'capitalize' },
   logoutBtn: { background: 'rgba(255,255,255,0.2)', color: '#fff', border: 'none', borderRadius: 10, padding: '10px 14px', cursor: 'pointer', fontSize: 13, fontWeight: 600 },
-  offlineBanner: { background: '#fef3c7', color: '#92400e', padding: '12px 20px', fontSize: 14, fontWeight: 500 },
-  pendingBanner: { background: '#eff6ff', color: '#1d4ed8', padding: '14px 20px', fontSize: 14, fontWeight: 500, borderLeft: '4px solid #1d4ed8' },
+  offlineBanner: { background: '#f2f2f2', color: '#2e2e2e', padding: '12px 20px', fontSize: 14, fontWeight: 500 },
+  pendingBanner: { background: '#f5f5f5', color: '#2e2e2e', padding: '14px 20px', fontSize: 14, fontWeight: 500, borderLeft: '4px solid #2e2e2e' },
   actionsGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 14, padding: '20px 16px 4px' },
   actionCard: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '22px 12px', borderRadius: 16, border: 'none', cursor: 'pointer', color: '#fff', boxShadow: '0 4px 15px rgba(0,0,0,0.15)' },
   actionLabel: { fontSize: 13, fontWeight: 700, textAlign: 'center' },
   section: { padding: '20px 16px' },
-  sectionTitle: { fontSize: 17, fontWeight: 700, color: '#1e293b', marginBottom: 14 },
-  loadingText: { color: '#94a3b8', textAlign: 'center', padding: 24 },
-  emptyState: { textAlign: 'center', color: '#94a3b8', padding: '40px 0' },
+  sectionTitle: { fontSize: 17, fontWeight: 700, color: '#1c1c1c', marginBottom: 14 },
+  loadingText: { color: '#9a9a9a', textAlign: 'center', padding: 24 },
+  emptyState: { textAlign: 'center', color: '#9a9a9a', padding: '40px 0' },
   consultCard: { background: '#fff', borderRadius: 14, padding: '16px', marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', cursor: 'pointer' },
   consultInfo: {},
-  consultTitle: { fontWeight: 700, color: '#1e293b', fontSize: 15 },
-  consultDate: { color: '#94a3b8', fontSize: 12, marginTop: 3 },
+  consultTitle: { fontWeight: 700, color: '#1c1c1c', fontSize: 15 },
+  consultDate: { color: '#9a9a9a', fontSize: 12, marginTop: 3 },
   statusBadge: { color: '#fff', borderRadius: 20, padding: '4px 12px', fontSize: 12, fontWeight: 600, textTransform: 'capitalize' },
 };

@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Calendar, Users, CheckCircle, Clock, ArrowRight, Video } from 'lucide-react';
+import { Video, Phone, MessageSquare, Calendar } from 'lucide-react';
 import Layout from '../../components/Layout';
-import Card, { Badge, SectionHeader } from '../../components/Card';
+import Card, { SectionHeader, LiveDot } from '../../components/Card';
 import { useAuth } from '../../context/AuthContext';
+import { c, grad, shadow, radius } from '../../theme';
 
-const statusColor = { confirmed: 'blue', active: 'green', completed: 'gray', cancelled: 'red', pending: 'yellow' };
+const TYPE_ICON = { video: Video, voice: Phone, text: MessageSquare };
 
 export default function DoctorDashboard() {
   const { user, API } = useAuth();
@@ -15,118 +16,140 @@ export default function DoctorDashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    axios.get(`${API}/doctors/me/appointments`).then(({ data }) => {
-      setAppointments(data);
-      setLoading(false);
-    }).catch(() => setLoading(false));
+    axios.get(`${API}/doctors/me/appointments`)
+      .then(({ data }) => setAppointments(data))
+      .catch(() => setAppointments([]))
+      .finally(() => setLoading(false));
   }, [API]);
 
-  const today = appointments.filter((a) => {
-    const d = new Date(a.scheduledAt);
-    const now = new Date();
-    return d.toDateString() === now.toDateString() && ['confirmed','pending','active'].includes(a.status);
-  });
-  const upcoming = appointments.filter((a) => new Date(a.scheduledAt) > new Date() && ['confirmed','pending'].includes(a.status));
-  const completed = appointments.filter((a) => a.status === 'completed').length;
+  const isToday = (d) => new Date(d).toDateString() === new Date().toDateString();
+
+  const today = appointments
+    .filter((a) => isToday(a.scheduledAt) && ['confirmed', 'pending', 'active'].includes(a.status))
+    .sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+
+  const later = appointments
+    .filter((a) => new Date(a.scheduledAt) > new Date() && !isToday(a.scheduledAt) && ['confirmed', 'pending'].includes(a.status))
+    .sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+
+  const waiting = today.filter((a) => a.status === 'active').length;
+  const surname = user?.name?.replace(/^Dr\.?\s*/i, '') || '';
 
   return (
-    <Layout title="Doctor Dashboard">
-      <div style={s.hero}>
-        <div>
-          <div style={s.heroSub}>Welcome back,</div>
-          <div style={s.heroName}>Dr. {user?.name}</div>
+    <Layout title="Home">
+      {/* ── Greeting + the only two numbers worth showing ─────────────────── */}
+      <div className="sheen" style={st.hero}>
+        <div style={{ position: 'relative' }}>
+          <div style={st.heroHi}>Good day,</div>
+          <div style={st.heroName}>Dr. {surname}</div>
         </div>
-        <button style={s.heroBtn} onClick={() => navigate('/availability')}>
-          Manage Availability <ArrowRight size={16} />
-        </button>
+        <div style={st.heroStats}>
+          <div style={st.heroStat}>
+            <div style={st.heroStatVal}>{today.length}</div>
+            <div style={st.heroStatLabel}>today</div>
+          </div>
+          <div style={st.heroDivider} />
+          <div style={st.heroStat}>
+            <div style={st.heroStatVal}>{waiting}</div>
+            <div style={st.heroStatLabel}>waiting</div>
+          </div>
+        </div>
       </div>
 
-      <div style={s.stats}>
-        <StatCard icon={Clock} label="Today" value={today.length} color="#1e3a5f" />
-        <StatCard icon={Calendar} label="Upcoming" value={upcoming.length} color="#0d9488" />
-        <StatCard icon={CheckCircle} label="Completed" value={completed} color="#7c3aed" />
-        <StatCard icon={Users} label="Patients" value={appointments.length} color="#b45309" />
-      </div>
-
-      {/* Today's appointments */}
-      <Card style={{ marginBottom: 20 }}>
-        <SectionHeader title="Today's Appointments" icon={Calendar} action={() => navigate('/appointments')} actionLabel="All appointments" />
-        {loading ? <Skeleton /> : today.length === 0 ? (
-          <p style={s.empty}>No appointments scheduled for today.</p>
+      {/* ── Today — the working list ──────────────────────────────────────── */}
+      <Card style={{ marginBottom: 16 }}>
+        <SectionHeader title="Today" icon={Calendar} action={() => navigate('/appointments')} actionLabel="All appointments" />
+        {loading ? (
+          <div style={st.skeleton} />
+        ) : today.length === 0 ? (
+          <p style={st.empty}>Nothing booked today.</p>
         ) : today.map((a) => (
-          <div key={a.id} style={s.apptRow}>
-            <div style={s.apptTime}>
-              <div style={s.apptHour}>{new Date(a.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-              <div style={s.apptDur}>{a.durationMinutes}m</div>
-            </div>
-            <div style={s.apptInfo}>
-              <div style={s.apptPatient}>{a.patient?.name}</div>
-              <div style={s.apptReason}>{a.reason || '—'}</div>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-              <Badge label={a.status} color={statusColor[a.status] || 'gray'} />
-              {['confirmed','active'].includes(a.status) && (
-                <button style={s.joinBtn} onClick={() => navigate(`/consult/${a.roomId || a.id}`)}>
-                  <Video size={13} /> Join
-                </button>
-              )}
-            </div>
-          </div>
+          <PatientRow key={a.id} appt={a} onJoin={() => navigate(`/consult/${a.roomId || a.id}`)} />
         ))}
       </Card>
 
-      {/* Upcoming */}
-      <Card>
-        <SectionHeader title="Upcoming Appointments" icon={Clock} />
-        {loading ? <Skeleton /> : upcoming.slice(0, 5).map((a) => (
-          <div key={a.id} style={s.apptRow}>
-            <div style={s.apptTime}>
-              <div style={s.apptDate}>{new Date(a.scheduledAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div>
-              <div style={s.apptHour}>{new Date(a.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+      {/* ── Coming up — names and times only ──────────────────────────────── */}
+      {later.length > 0 && (
+        <Card>
+          <SectionHeader title="Coming up" />
+          {later.slice(0, 4).map((a) => (
+            <div key={a.id} style={st.laterRow}>
+              <span style={st.laterWhen}>
+                {new Date(a.scheduledAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
+                {' · '}
+                {new Date(a.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+              <span style={st.laterName}>{a.patient?.name}</span>
             </div>
-            <div style={s.apptInfo}>
-              <div style={s.apptPatient}>{a.patient?.name}</div>
-              <div style={s.apptReason}>{a.reason || '—'}</div>
-            </div>
-            <Badge label={a.status} color={statusColor[a.status] || 'gray'} />
-          </div>
-        ))}
-      </Card>
+          ))}
+        </Card>
+      )}
+
+      {/* Handy when walking a patient through what to expect */}
+      <button className="press" style={st.demoLink} onClick={() => navigate('/demo')}>
+        See an example call
+      </button>
     </Layout>
   );
 }
 
-function StatCard({ icon: Icon, label, value, color }) {
+function PatientRow({ appt, onJoin }) {
+  const live = appt.status === 'active';
+  const Icon = TYPE_ICON[appt.consultationType] || Video;
+  const urgent = ['urgent', 'emergency'].includes(appt.triageLevel);
+
   return (
-    <div style={{ ...s.statCard, borderTop: `3px solid ${color}` }}>
-      <Icon size={18} color={color} />
-      <div style={s.statVal}>{value}</div>
-      <div style={s.statLabel}>{label}</div>
+    <div style={{ ...st.row, ...(live ? st.rowLive : {}) }}>
+      <div style={st.time}>
+        {new Date(appt.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+      </div>
+
+      <div style={st.info}>
+        <div style={st.name}>
+          {appt.patient?.name}
+          {/* No red available, so urgency is a solid black rule + label */}
+          {urgent && <span style={st.urgentTag}>Urgent</span>}
+        </div>
+        <div style={st.reason}>{appt.reason || '—'}</div>
+      </div>
+
+      <div style={st.rowRight}>
+        {live
+          ? <button className="press" style={st.joinBtn} onClick={onJoin}><LiveDot dark /> Join</button>
+          : <button className="press" style={st.startBtn} onClick={onJoin}><Icon size={14} strokeWidth={2} /> Start</button>}
+      </div>
     </div>
   );
 }
 
-function Skeleton() {
-  return <div style={{ height: 60, background: '#f1f5f9', borderRadius: 8, margin: '8px 0' }} />;
-}
+const st = {
+  hero: { background: grad.inkAcross, borderRadius: radius.lg, padding: '24px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 18, boxShadow: shadow.md },
+  heroHi: { color: 'rgba(255,255,255,0.6)', fontSize: 14 },
+  heroName: { color: '#fff', fontSize: 25, fontWeight: 800, marginTop: 2, letterSpacing: '-0.02em' },
+  heroStats: { display: 'flex', alignItems: 'center', gap: 20, position: 'relative' },
+  heroStat: { textAlign: 'center' },
+  heroStatVal: { color: '#fff', fontSize: 30, fontWeight: 800, lineHeight: 1, letterSpacing: '-0.03em' },
+  heroStatLabel: { color: 'rgba(255,255,255,0.55)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', marginTop: 5 },
+  heroDivider: { width: 1, height: 34, background: 'rgba(255,255,255,0.22)' },
 
-const s = {
-  hero: { background: 'linear-gradient(135deg, #1e3a5f, #0d9488)', borderRadius: 14, padding: '24px', marginBottom: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
-  heroSub: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
-  heroName: { color: '#fff', fontSize: 22, fontWeight: 800, marginTop: 2 },
-  heroBtn: { background: '#fff', color: '#1e3a5f', border: 'none', borderRadius: 8, padding: '10px 18px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, fontSize: 14 },
-  stats: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 },
-  statCard: { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '14px', display: 'flex', flexDirection: 'column', gap: 4 },
-  statVal: { fontSize: 20, fontWeight: 800, color: '#1e293b' },
-  statLabel: { fontSize: 12, color: '#64748b' },
-  empty: { color: '#94a3b8', textAlign: 'center', padding: '24px 0', fontSize: 14 },
-  apptRow: { display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0', borderBottom: '1px solid #f1f5f9' },
-  apptTime: { width: 52, textAlign: 'center', flexShrink: 0 },
-  apptDate: { fontSize: 12, fontWeight: 700, color: '#1e3a5f' },
-  apptHour: { fontSize: 13, fontWeight: 700, color: '#1e293b' },
-  apptDur: { fontSize: 11, color: '#94a3b8' },
-  apptInfo: { flex: 1 },
-  apptPatient: { fontWeight: 600, color: '#1e293b', fontSize: 14 },
-  apptReason: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  joinBtn: { display: 'flex', alignItems: 'center', gap: 4, background: '#1e3a5f', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 600 },
+  skeleton: { height: 62, background: '#f2f2f2', borderRadius: radius.sm, margin: '8px 0' },
+  empty: { color: c.muted, textAlign: 'center', padding: '26px 0', fontSize: 14 },
+
+  row: { display: 'flex', alignItems: 'center', gap: 14, padding: '14px 12px', margin: '0 -12px', borderBottom: `1px solid ${c.lineSoft}` },
+  rowLive: { background: c.canvasAlt, borderRadius: radius.sm, borderBottom: '1px solid transparent' },
+  time: { width: 52, fontSize: 15, fontWeight: 800, color: c.ink, flexShrink: 0, letterSpacing: '-0.02em' },
+  info: { flex: 1, minWidth: 0 },
+  name: { display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: c.ink, fontSize: 15 },
+  urgentTag: { background: c.ink, color: '#fff', fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: radius.pill, textTransform: 'uppercase', letterSpacing: '0.05em' },
+  reason: { fontSize: 13, color: c.muted, marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  rowRight: { flexShrink: 0 },
+
+  joinBtn: { display: 'flex', alignItems: 'center', gap: 7, background: grad.inkDown, color: '#fff', border: '1px solid #000', borderRadius: radius.sm, padding: '10px 18px', cursor: 'pointer', fontSize: 14, fontWeight: 700 },
+  startBtn: { display: 'flex', alignItems: 'center', gap: 6, background: '#fff', color: c.ink, border: `1.5px solid ${c.line}`, borderRadius: radius.sm, padding: '9px 15px', cursor: 'pointer', fontSize: 13, fontWeight: 700 },
+
+  laterRow: { display: 'flex', alignItems: 'baseline', gap: 14, padding: '11px 0', borderBottom: `1px solid ${c.lineSoft}` },
+  laterWhen: { fontSize: 12, color: c.muted, width: 150, flexShrink: 0, fontVariantNumeric: 'tabular-nums' },
+  laterName: { fontSize: 14, fontWeight: 600, color: c.body },
+
+  demoLink: { display: 'block', width: '100%', background: 'none', border: 'none', color: c.muted, fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: '20px 0 4px', textAlign: 'center', textDecoration: 'underline', textUnderlineOffset: 3 },
 };

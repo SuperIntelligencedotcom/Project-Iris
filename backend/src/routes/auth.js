@@ -3,7 +3,7 @@ const router = express.Router();
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
 const path = require('path');
-const { User } = require('../models');
+const { User, PatientProfile, DoctorProfile } = require('../models');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, path.join(__dirname, '../uploads')),
@@ -13,17 +13,63 @@ const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } });
 
 const DEMO_OTP = '123456';
 
+/**
+ * Phone numbers are typed by people, so they arrive in many shapes:
+ * "+254 712 000 001", "254712000001", "0712-000-001". Comparing the raw
+ * string meant a missing "+" silently created a SECOND account for someone
+ * who already existed. Everything below compares digits only.
+ */
+const digits = (s) => String(s || '').replace(/\D/g, '');
+
+/** Store numbers one way, so the database stops accumulating near-duplicates. */
+function canonicalPhone(phone) {
+  const d = digits(phone);
+  return d.length >= 10 ? `+${d}` : String(phone || '').trim();
+}
+
+/**
+ * Find a user by phone, tolerating formatting differences and a missing
+ * country code (a local "0712..." still finds "+254712...").
+ */
+async function findUserByPhone(phone) {
+  const d = digits(phone);
+  if (!d) return null;
+
+  // Fast path: stored exactly as typed.
+  const exact = await User.findOne({ where: { phone } });
+  if (exact) return exact;
+
+  const canonical = await User.findOne({ where: { phone: canonicalPhone(phone) } });
+  if (canonical) return canonical;
+
+  // Fall back to comparing digits. Small user table — fine to scan.
+  // A leading 0 is a national trunk prefix, not part of the number, so
+  // "0712 000 001" and "+254 712 000 001" are the same person.
+  const trunkless = (x) => x.replace(/^0+/, '');
+  const a = trunkless(d);
+
+  const all = await User.findAll();
+  return all.find((u) => {
+    const ud = digits(u.phone);
+    if (!ud) return false;
+    if (ud === d) return true;
+    const b = trunkless(ud);
+    // One side may omit the country code; require enough digits to be safe.
+    return a.length >= 9 && b.length >= 9 && (b.endsWith(a) || a.endsWith(b));
+  }) || null;
+}
+
 // POST /auth/request-otp — always sets demo OTP silently
 router.post('/request-otp', async (req, res) => {
   try {
     const { phone } = req.body;
     if (!phone) return res.status(400).json({ error: 'Phone number required' });
 
-    let user = await User.findOne({ where: { phone } });
+    let user = await findUserByPhone(phone);
     const isNewUser = !user || !user.name || user.name === 'New User';
 
     if (!user) {
-      user = await User.create({ phone, name: 'New User', otp: DEMO_OTP, otpExpiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) });
+      user = await User.create({ phone: canonicalPhone(phone), name: 'New User', otp: DEMO_OTP, otpExpiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) });
     } else {
       await user.update({ otp: DEMO_OTP, otpExpiry: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) });
     }
@@ -38,7 +84,7 @@ router.post('/request-otp', async (req, res) => {
 router.post('/verify-otp', async (req, res) => {
   try {
     const { phone, otp } = req.body;
-    const user = await User.findOne({ where: { phone } });
+    const user = await findUserByPhone(phone);
 
     if (!user) return res.status(404).json({ error: 'User not found' });
     if (otp !== DEMO_OTP) return res.status(400).json({ error: 'Invalid code' });
@@ -46,7 +92,17 @@ router.post('/verify-otp', async (req, res) => {
     await user.update({ otp: null, otpExpiry: null });
 
     const token = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET || 'dev_secret', { expiresIn: '7d' });
-    res.json({ token, user: { id: user.id, name: user.name, role: user.role, language: user.language, credentialStatus: user.credentialStatus } });
+    res.json({
+      token,
+      user: {
+        id: user.id,
+        name: user.name,
+        role: user.role,
+        language: user.language,
+        credentialStatus: user.credentialStatus,
+        consentGiven: user.consentGiven || false,
+      },
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -56,7 +112,7 @@ router.post('/verify-otp', async (req, res) => {
 router.post('/complete-profile', upload.single('credential'), async (req, res) => {
   try {
     const { phone, name, role, language, specialization, licenseNumber } = req.body;
-    const user = await User.findOne({ where: { phone } });
+    const user = await findUserByPhone(phone);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
     const updateData = { name, role: role || 'patient', language: language || 'en' };
@@ -77,7 +133,51 @@ router.post('/complete-profile', upload.single('credential'), async (req, res) =
 
     await user.update(updateData);
     const token = jwt.sign({ id: user.id, role: updateData.role }, process.env.JWT_SECRET || 'dev_secret', { expiresIn: '7d' });
-    res.json({ token, user: { id: user.id, name, role: updateData.role, language: updateData.language, credentialStatus: updateData.credentialStatus } });
+    res.json({
+      token,
+      user: {
+        id: user.id,
+        name,
+        role: updateData.role,
+        language: updateData.language,
+        credentialStatus: updateData.credentialStatus,
+        consentGiven: user.consentGiven || false,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * GET /auth/demo-accounts
+ *
+ * The seeded cast, for the one-tap sign-in list. Only accounts that came
+ * from the seed are returned — they are the ones with a profile attached —
+ * so throwaway accounts made while testing never show up here.
+ */
+router.get('/demo-accounts', async (req, res) => {
+  try {
+    const users = await User.findAll({
+      include: [
+        { model: PatientProfile, as: 'patientProfile', required: false },
+        { model: DoctorProfile,  as: 'doctorProfile',  required: false },
+      ],
+      order: [['createdAt', 'ASC']],
+    });
+
+    const seeded = users.filter((u) => u.patientProfile || u.doctorProfile || u.role === 'admin');
+
+    res.json(seeded.map((u) => ({
+      name: u.name,
+      phone: u.phone,
+      role: u.role,
+      // A one-line hint of what you will find inside that account
+      detail: u.doctorProfile?.specialization
+        || (u.patientProfile?.existingConditions || '').split(/[,\n]/)[0].trim()
+        || (u.role === 'admin' ? 'Approvals and oversight' : ''),
+      pending: u.credentialStatus === 'pending',
+    })));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
