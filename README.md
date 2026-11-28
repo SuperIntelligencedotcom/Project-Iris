@@ -1,3 +1,4 @@
+
 # Project Iris
 
 <img width="1304" height="740" alt="Screenshot 2026-11-28 at 21 21 02" src="https://github.com/user-attachments/assets/cc2d9ddd-3e96-4f1e-b465-10c10e2f36af" />
@@ -99,6 +100,8 @@ has history behind it. `node seed.js` prints this list with live counts.
 | Chipo Banda    | `+260977000010` | Hypothyroidism, with medication dosage adjusted following a blood test.                                                                                                         |
 
 ### Doctors and staff
+<img width="1306" height="736" alt="Screenshot 2026-11-28 at 21 24 36" src="https://github.com/user-attachments/assets/be3460b2-c769-4985-a161-c63a6a214721" />
+<img width="1305" height="740" alt="Screenshot 2026-11-28 at 21 34 28" src="https://github.com/user-attachments/assets/e8ea924a-e34f-4071-aea7-f1edba9619da" />
 
 | Name | Phone | What they see |
 |---|---|---|
