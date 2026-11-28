@@ -2,7 +2,7 @@
 # Project Iris
 
 <img width="1304" height="740" alt="Screenshot 2026-11-28 at 21 21 02" src="https://github.com/user-attachments/assets/cc2d9ddd-3e96-4f1e-b465-10c10e2f36af" />
-# Care that starts with an answer.**
+# Care that starts with an answer
 
 Most health worries do not need an appointment. They need a straight answer
 today. So Iris inverts the usual telemedicine shape: a patient does not browse
