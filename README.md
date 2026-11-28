@@ -40,6 +40,33 @@ week, up to four times before a human takes over.
 
 ---
 
+## If the page will not load
+
+Port 3000 is shared by every JavaScript project on a machine, so the browser
+may be holding a stale service worker or an HTTPS upgrade for that origin and
+refusing to load anything. That looks exactly like the app being broken.
+
+```bash
+cd frontend
+npm run build && npm run serve    # http://localhost:4173, a clean origin
+```
+
+Checks, in order:
+
+1. Type `http://` explicitly. Chrome upgrades `localhost:3000` to HTTPS and
+   the dev server has no TLS, which gives "This site can't be reached".
+2. Try `http://localhost:4173` from `npm run serve` above. A different port is
+   a different origin, so no cached worker and no upgrade history.
+3. Try a private window, which ignores both.
+4. From a phone on the same wifi, use the machine's LAN address rather than
+   localhost, e.g. `http://192.168.x.x:4173`.
+
+The backend accepts any loopback or private-network origin in development, so
+a build served from any port still reaches the API. In production it is pinned
+to `CLIENT_URL` and nothing else.
+
+---
+
 ## Demo accounts
 <img width="1306" height="736" alt="Screenshot 2026-11-28 at 21 24 36" src="https://github.com/user-attachments/assets/42aad9a9-8ece-404e-af96-d76ad0af60b4" />
 

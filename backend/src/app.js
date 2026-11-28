@@ -9,10 +9,33 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 
+/** Loopback and private-network origins, allowed outside production. */
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
+
+/**
+ * @param {string|undefined} origin
+ * @param {function} cb  cors' callback: (err, allowed)
+ */
+function allowedOrigin(origin, cb) {
+  if (!origin) return cb(null, true);                       // curl, same-origin
+  if (process.env.CLIENT_URL && origin === process.env.CLIENT_URL) return cb(null, true);
+  if (process.env.NODE_ENV === 'production') return cb(null, false);
+  return cb(null, LOCAL_ORIGIN.test(origin));
+}
+
 function buildApp() {
   const app = express();
 
-  app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:3000' }));
+  // CORS.
+  //
+  // In production, only CLIENT_URL. In development, CLIENT_URL *plus* any
+  // loopback or private-network origin, because the dev server is not always
+  // on port 3000 and a build served from another port was failing every API
+  // call with nothing visible in the browser but a CORS error.
+  //
+  // CLIENT_URL being set must not mean "only that one" in development, which
+  // is what it did: .env pins it to :3000, so a build on :4173 was refused.
+  app.use(cors({ origin: allowedOrigin, credentials: true }));
   app.use(express.json());
   app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
@@ -34,4 +57,4 @@ function buildApp() {
   return app;
 }
 
-module.exports = { buildApp };
+module.exports = { buildApp, allowedOrigin, LOCAL_ORIGIN };

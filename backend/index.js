@@ -2,7 +2,7 @@ require('dotenv').config();
 const http = require('http');
 const { Server } = require('socket.io');
 
-const { buildApp } = require('./src/app');
+const { buildApp, allowedOrigin } = require('./src/app');
 const { sequelize } = require('./src/models');
 const { initSocket } = require('./src/utils/socket');
 const worldHealth = require('./src/services/worldHealth');
@@ -10,7 +10,9 @@ const worldHealth = require('./src/services/worldHealth');
 const app = buildApp();
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: { origin: process.env.CLIENT_URL || 'http://localhost:3000', methods: ['GET', 'POST', 'PATCH'] },
+  // The same rule as the HTTP app, so the socket never fails where the API
+  // works. buildApp exports the check rather than duplicating the regex.
+  cors: { origin: allowedOrigin, methods: ['GET', 'POST', 'PATCH'], credentials: true },
 });
 
 initSocket(io);
