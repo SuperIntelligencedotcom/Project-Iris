@@ -3,7 +3,8 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import './i18n';
 import { AuthProvider, useAuth } from './context/AuthContext';
 
-// Auth
+// Public
+import Landing from './pages/Landing';
 import LanguageSelect from './pages/LanguageSelect';
 import Login from './pages/Login';
 import ConsentScreen from './pages/ConsentScreen';
@@ -11,13 +12,14 @@ import ConsentScreen from './pages/ConsentScreen';
 // Patient
 import PatientDashboard from './pages/patient/Dashboard';
 import PatientProfile from './pages/patient/Profile';
-import BookConsultation from './pages/patient/BookConsultation';
+import Care from './pages/patient/Care';
 import MedicalRecords from './pages/patient/MedicalRecords';
 import Payments from './pages/patient/Payments';
 
 // Doctor
 import DoctorDashboard from './pages/doctor/Dashboard';
 import DoctorProfile from './pages/doctor/DoctorProfile';
+import DoctorPatients from './pages/doctor/Patients';
 import Availability from './pages/doctor/Availability';
 
 // Example / demo
@@ -47,6 +49,25 @@ function PublicRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <Splash />;
   if (user) return <Navigate to="/dashboard" replace />;
+  return children;
+}
+
+/**
+ * Clinician-only routes. The server refuses these endpoints to a patient
+ * anyway; this keeps a patient from ever seeing the shell of a view that is
+ * not theirs.
+ */
+function ClinicianRoute({ children }) {
+  const { user } = useAuth();
+  const isClinician = ['doctor', 'nurse', 'health_worker', 'admin'].includes(user?.role);
+  if (!isClinician) return <Navigate to="/dashboard" replace />;
+  return children;
+}
+
+/** Patient-only routes — the Iris flow has no meaning for a clinician. */
+function PatientRoute({ children }) {
+  const { user } = useAuth();
+  if (user?.role !== 'patient') return <Navigate to="/dashboard" replace />;
   return children;
 }
 
@@ -96,6 +117,7 @@ function AppRoutes() {
   return (
     <Routes>
       {/* Public */}
+      <Route path="/"        element={<PublicRoute><Landing /></PublicRoute>} />
       <Route path="/login"   element={<PublicRoute><Login /></PublicRoute>} />
       <Route path="/consent" element={<ConsentScreen />} />
 
@@ -107,26 +129,29 @@ function AppRoutes() {
       {/* Protected */}
       <Route path="/dashboard"    element={<ProtectedRoute><DashboardRoute /></ProtectedRoute>} />
       <Route path="/profile"      element={<ProtectedRoute><ProfileRoute /></ProtectedRoute>} />
-      <Route path="/book"         element={<ProtectedRoute><BookConsultation /></ProtectedRoute>} />
+      {/* The patient's way in. /book kept as a redirect — it is in muscle
+          memory, and in old links, but there is no booking form any more. */}
+      <Route path="/care"         element={<ProtectedRoute><PatientRoute><Care /></PatientRoute></ProtectedRoute>} />
+      <Route path="/book"         element={<Navigate to="/care" replace />} />
       <Route path="/appointments" element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
       <Route path="/records"      element={<ProtectedRoute><MedicalRecords /></ProtectedRoute>} />
       <Route path="/prescriptions"element={<ProtectedRoute><Prescriptions /></ProtectedRoute>} />
       <Route path="/payments"     element={<ProtectedRoute><Payments /></ProtectedRoute>} />
-      <Route path="/availability" element={<ProtectedRoute><Availability /></ProtectedRoute>} />
-      <Route path="/patients"     element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
+      <Route path="/availability" element={<ProtectedRoute><ClinicianRoute><Availability /></ClinicianRoute></ProtectedRoute>} />
+      <Route path="/patients"     element={<ProtectedRoute><ClinicianRoute><DoctorPatients /></ClinicianRoute></ProtectedRoute>} />
       <Route path="/admin"        element={<ProtectedRoute><AdminPanel /></ProtectedRoute>} />
       <Route path="/consult/:id"  element={<ProtectedRoute><ConsultRoom /></ProtectedRoute>} />
 
       {/* Fallback */}
-      <Route path="*" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
+      <Route path="*" element={<Navigate to={user ? '/dashboard' : '/'} replace />} />
     </Routes>
   );
 }
 
 function Splash() {
   return (
-    <div style={{ minHeight: '100vh', background: 'linear-gradient(145deg, #000 0%, #1a1a1a 35%, #5c5c5c 72%, #b4b4b4 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ width: 44, height: 44, border: '3px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+    <div style={{ minHeight: '100vh', background: 'radial-gradient(120% 110% at 12% 0%, #e7eafe 0%, #f3f4fb 42%, #ffffff 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ width: 44, height: 44, border: '3px solid #e0e3fd', borderTopColor: '#5b63f5', borderRadius: '50%', animation: 'spin 0.9s linear infinite' }} />
     </div>
   );
 }

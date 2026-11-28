@@ -1,24 +1,25 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import {
   Video, Phone, MessageSquare, Pill, FileText, CreditCard, Calendar,
-  ArrowRight, Stethoscope, FlaskConical, ShieldAlert, TrendingUp,
-  TrendingDown, Minus, ChevronRight, Syringe,
+  Stethoscope, FlaskConical, ShieldAlert, TrendingUp,
+  TrendingDown, Minus, ChevronRight, Syringe, Sparkles, CheckCircle2, ArrowRight,
 } from 'lucide-react';
 import Layout from '../../components/Layout';
 import Card, { LiveDot } from '../../components/Card';
+import CallOffers from '../../components/CallOffers';
 import { Sparkline } from '../../components/charts/Charts';
 import { useAuth } from '../../context/AuthContext';
-import { c, grad, shadow, radius } from '../../theme';
+import { c, grad, tone, shadow, radius } from '../../theme';
 
 const TYPE_ICON = { video: Video, voice: Phone, text: MessageSquare };
 const TYPE_WORD = { video: 'Video call', voice: 'Phone call', text: 'Messages' };
 
 const QUICK = [
-  { label: 'See a doctor',  hint: 'Book a visit',      Icon: Calendar,    to: '/book' },
   { label: 'My medicines',  hint: 'Repeats & dosage',  Icon: Pill,        to: '/prescriptions' },
   { label: 'My notes',      hint: 'Visits & results',  Icon: FileText,    to: '/records' },
+  { label: 'My visits',     hint: 'Calls & history',   Icon: Calendar,    to: '/appointments' },
   { label: 'Payments',      hint: 'Bills & receipts',  Icon: CreditCard,  to: '/payments' },
 ];
 
@@ -29,22 +30,30 @@ export default function PatientDashboard() {
   const [prescriptions, setPrescriptions] = useState([]);
   const [vitals, setVitals] = useState([]);
   const [records, setRecords] = useState(null);
+  const [offers, setOffers] = useState([]);
+  const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     Promise.all([
       axios.get(`${API}/appointments`).catch(() => ({ data: [] })),
       axios.get(`${API}/patients/me/prescriptions`).catch(() => ({ data: [] })),
       axios.get(`${API}/patients/me/vitals`).catch(() => ({ data: [] })),
       axios.get(`${API}/patients/me/records`).catch(() => ({ data: null })),
-    ]).then(([a, p, v, r]) => {
+      axios.get(`${API}/calls/mine`).catch(() => ({ data: [] })),
+      axios.get(`${API}/care-requests/mine`).catch(() => ({ data: [] })),
+    ]).then(([a, p, v, r, o, cr]) => {
       setAppointments(a.data || []);
       setPrescriptions(p.data || []);
       setVitals(v.data || []);
       setRecords(r.data);
+      setOffers(o.data || []);
+      setRequests(cr.data || []);
       setLoading(false);
     });
   }, [API]);
+
+  useEffect(() => { load(); }, [load]);
 
   const live = appointments.find((a) => a.status === 'active');
   const next = live || appointments
@@ -74,15 +83,43 @@ export default function PatientDashboard() {
   const consults = records?.consultations?.length ?? 0;
   const results = records?.testResults?.length ?? 0;
 
+  const pendingOffers = offers.filter((o) => o.status === 'pending');
+  const resolvedCount = requests.filter((r) => r.resolvedByAgent).length;
+  const awaitingDoctor = requests.filter((r) => ['awaiting_doctor', 'doctor_assigned'].includes(r.status));
+  const recentRequests = requests.slice(0, 4);
+
   return (
     <Layout title="Home">
       {/* ── Greeting ──────────────────────────────────────────────────── */}
       <div style={st.head}>
         <div>
           <h1 style={st.hi}>{greeting}, {firstName}</h1>
-          <p style={st.hiSub}>Here is everything in one place.</p>
+          <p style={st.hiSub}>
+            {resolvedCount > 0
+              ? `Iris has sorted ${resolvedCount} thing${resolvedCount === 1 ? '' : 's'} for you without a doctor.`
+              : 'Anything you need help with starts here.'}
+          </p>
         </div>
       </div>
+
+      {/* ── The way in. Nothing else on this page is as important. ────── */}
+      <button className="lift press" style={st.irisCta} onClick={() => navigate('/care')}>
+        <span style={st.irisIcon}><Sparkles size={22} color="#fff" strokeWidth={2.1} /></span>
+        <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+          <span style={st.irisTitle}>Tell Iris what is wrong</span>
+          <span style={st.irisText}>
+            Speak or type. Most things get sorted here and then — no appointment, no waiting.
+          </span>
+        </span>
+        <ArrowRight size={20} color="#fff" style={{ flexShrink: 0 }} />
+      </button>
+
+      {/* ── Call invitations. A patient's only control over a call. ───── */}
+      {pendingOffers.length > 0 && (
+        <div style={st.offersWrap}>
+          <CallOffers offers={offers} onChange={load} compact />
+        </div>
+      )}
 
       {/* ── Quick actions ─────────────────────────────────────────────── */}
       <div style={st.quickRow}>
@@ -104,8 +141,10 @@ export default function PatientDashboard() {
           ) : (
             <div style={st.empty}>
               <Calendar size={26} color={c.faint} strokeWidth={1.5} />
-              <p style={st.emptyText}>Nothing booked.</p>
-              <button className="press" style={st.emptyBtn} onClick={() => navigate('/book')}>See a doctor</button>
+              <p style={st.emptyText}>
+                No calls scheduled. A doctor will offer you one if Iris passes your case on.
+              </p>
+              <button className="press" style={st.emptyBtn} onClick={() => navigate('/care')}>Tell Iris</button>
             </div>
           )}
         </Card>
@@ -135,6 +174,45 @@ export default function PatientDashboard() {
           ))}
         </Card>
 
+        <Card padding={20}>
+          <PanelHead title="What Iris has handled" action={() => navigate('/care')} label="New" />
+          {loading ? <div style={st.skel} /> : recentRequests.length === 0 ? (
+            <div style={st.empty}>
+              <Sparkles size={24} color={c.faint} strokeWidth={1.6} />
+              <p style={st.emptyText}>Nothing yet. Iris is the quickest way to get an answer.</p>
+              <button className="press" style={st.emptyBtn} onClick={() => navigate('/care')}>Tell Iris</button>
+            </div>
+          ) : recentRequests.map((r) => (
+            <div key={r.id} style={st.crRow}>
+              <span style={{
+                ...st.crTag,
+                background: r.resolvedByAgent ? tone.steady.wash : c.accentWash,
+                color: r.resolvedByAgent ? tone.steady.text : c.accentInk,
+                borderColor: r.resolvedByAgent ? tone.steady.line : c.accentLine,
+              }}>
+                {r.resolvedByAgent ? <CheckCircle2 size={11} strokeWidth={2.6} /> : <Stethoscope size={11} strokeWidth={2.4} />}
+                {r.resolvedByAgent ? 'Sorted' : r.status === 'agent_active' ? 'Open' : 'With a doctor'}
+              </span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={st.crText}>{r.chiefComplaint || r.complaint}</span>
+                <span style={st.crWhen}>
+                  {new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                  {r.assignedDoctor?.name && ` · Dr. ${r.assignedDoctor.name.replace(/^Dr\.?\s*/i, '')}`}
+                </span>
+              </span>
+            </div>
+          ))}
+          {awaitingDoctor.length > 0 && (
+            <p style={st.waitingNote}>
+              {awaitingDoctor.length === 1 ? 'One case is' : `${awaitingDoctor.length} cases are`} with a doctor.
+              They will send you a call invitation — you do not need to book anything.
+            </p>
+          )}
+        </Card>
+      </div>
+
+      {/* ── Records summary ──────────────────────────────────────────── */}
+      <div style={st.grid}>
         <Card padding={20}>
           <PanelHead title="My notes" action={() => navigate('/records')} label="See all" />
           <div style={st.recordGrid}>
@@ -225,6 +303,20 @@ function RecordTile({ Icon, n, label, text }) {
 
 const st = {
   head: { marginBottom: 18 },
+
+  irisCta: { display: 'flex', alignItems: 'center', gap: 15, width: '100%', background: grad.accentDown, border: 'none', borderRadius: radius.lg, padding: '20px 22px', cursor: 'pointer', boxShadow: shadow.accent, marginBottom: 14 },
+  irisIcon: { width: 46, height: 46, borderRadius: 14, background: 'rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  irisTitle: { display: 'block', fontSize: 17.5, fontWeight: 780, color: '#fff', letterSpacing: '-0.02em' },
+  irisText: { display: 'block', fontSize: 13.5, color: 'rgba(255,255,255,0.8)', marginTop: 3, lineHeight: 1.5 },
+
+  offersWrap: { marginBottom: 14 },
+
+  crRow: { display: 'flex', alignItems: 'center', gap: 11, padding: '10px 0', borderBottom: `1px solid ${c.lineSoft}` },
+  crTag: { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5, fontWeight: 750, border: '1px solid', borderRadius: radius.pill, padding: '3px 9px', whiteSpace: 'nowrap', flexShrink: 0 },
+  crText: { display: 'block', fontSize: 13.5, color: c.ink, fontWeight: 650, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  crWhen: { display: 'block', fontSize: 11.5, color: c.faint, marginTop: 1 },
+  waitingNote: { fontSize: 12, color: c.muted, lineHeight: 1.55, margin: '12px 0 0', padding: '10px 12px', background: c.accentWash, borderRadius: radius.sm },
+
   hi: { fontSize: 25, fontWeight: 800, color: c.ink, margin: 0, letterSpacing: '-0.025em' },
   hiSub: { fontSize: 14, color: c.muted, margin: '4px 0 0' },
 

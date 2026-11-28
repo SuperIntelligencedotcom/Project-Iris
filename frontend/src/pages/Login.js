@@ -3,7 +3,8 @@ import axios from 'axios';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { Stethoscope, UserRound, HeartPulse, Home, Globe } from 'lucide-react';
+import { UserRound, HeartPulse, Home, Globe, ArrowLeft, Stethoscope } from 'lucide-react';
+import Logo from '../components/Logo';
 
 const STEPS = { PHONE: 'phone', PROFILE: 'profile' };
 const DEMO_OTP = '123456';
@@ -107,7 +108,7 @@ export default function Login() {
     <div style={styles.bg}>
       <div style={styles.card}>
         <div style={styles.logoWrap}>
-          <span style={styles.logo}><Stethoscope size={30} color="#fff" strokeWidth={2} /></span>
+          <Logo size={54} />
           <h1 style={styles.appName}>{t('appName')}</h1>
           <p style={styles.tagline}>{t('tagline')}</p>
         </div>
@@ -261,11 +262,11 @@ export default function Login() {
                   onClick={() => document.getElementById('cred-upload').click()}
                 >
                   {credentialFile ? (
-                    <span style={{ color: '#131211', fontWeight: 600 }}>✅ {credentialFile.name}</span>
+                    <span style={{ color: '#2b2e87', fontWeight: 650 }}>✅ {credentialFile.name}</span>
                   ) : (
                     <>
                       <span style={{ fontSize: 32 }}>📄</span>
-                      <span style={{ marginTop: 8, color: '#6b6763' }}>{t('tapToUpload')}</span>
+                      <span style={{ marginTop: 8, color: '#6e7590' }}>{t('tapToUpload')}</span>
                     </>
                   )}
                   <input
@@ -291,6 +292,10 @@ export default function Login() {
           See an example call first
         </button>
 
+        <button type="button" className="press" style={styles.homeLink} onClick={() => navigate('/')}>
+          <ArrowLeft size={13} strokeWidth={2.1} /> Back to the Iris home page
+        </button>
+
         <button
           type="button"
           className="press"
@@ -305,39 +310,39 @@ export default function Login() {
 }
 
 const styles = {
-  bg: { minHeight: '100vh', background: 'linear-gradient(145deg, #000 0%, #1a1a1a 35%, #5c5c5c 72%, #b4b4b4 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  card: { background: '#fff', borderRadius: 24, padding: '36px 28px', maxWidth: 420, width: '100%', boxShadow: '0 24px 64px rgba(0,0,0,0.18)' },
-  demoLink: { display: 'block', width: '100%', background: 'none', border: 'none', color: '#6b6763', fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: '22px 0 0', textAlign: 'center', textDecoration: 'underline', textUnderlineOffset: 3 },
-  pickHeading: { fontSize: 17, fontWeight: 700, color: '#131211', margin: '0 0 4px', letterSpacing: '-0.01em' },
-  pickSub: { fontSize: 13, color: '#6b6763', margin: '0 0 16px', lineHeight: 1.5 },
-  langLink: { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', background: 'none', border: 'none', color: '#98938d', fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: '2px 0 0', textAlign: 'center' },
+  bg: { minHeight: '100vh', background: 'radial-gradient(120% 110% at 12% 0%, #e7eafe 0%, #eef0fe 38%, #f6f7fb 72%, #ffffff 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  card: { background: '#fff', borderRadius: 24, padding: '36px 28px', maxWidth: 420, width: '100%', boxShadow: '0 22px 60px rgba(25,29,51,0.12)' },
+  demoLink: { display: 'block', width: '100%', background: 'none', border: 'none', color: '#6e7590', fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: '22px 0 0', textAlign: 'center', textDecoration: 'underline', textUnderlineOffset: 3 },
+  pickHeading: { fontSize: 17, fontWeight: 700, color: '#191d33', margin: '0 0 4px', letterSpacing: '-0.01em' },
+  pickSub: { fontSize: 13, color: '#6e7590', margin: '0 0 16px', lineHeight: 1.5 },
+  langLink: { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', background: 'none', border: 'none', color: '#9aa0bb', fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: '2px 0 0', textAlign: 'center' },
   orRow: { display: 'flex', alignItems: 'center', gap: 12, margin: '22px 0 14px' },
-  orLine: { flex: 1, height: 1, background: '#e2deda' },
-  orText: { fontSize: 12, color: '#98938d', fontWeight: 600, whiteSpace: 'nowrap' },
-  demoToggle: { width: '100%', background: '#fff', border: '1.5px solid #e2deda', borderRadius: 10, padding: '13px', fontSize: 14, fontWeight: 700, color: '#131211', cursor: 'pointer' },
+  orLine: { flex: 1, height: 1, background: '#dfe2ee' },
+  orText: { fontSize: 12, color: '#9aa0bb', fontWeight: 600, whiteSpace: 'nowrap' },
+  demoToggle: { width: '100%', background: '#fff', border: '1.5px solid #dfe2ee', borderRadius: 10, padding: '13px', fontSize: 14, fontWeight: 700, color: '#191d33', cursor: 'pointer' },
   demoList: { maxHeight: 330, overflowY: 'auto', margin: '0 -4px', padding: '0 4px' },
-  demoGroup: { fontSize: 11, fontWeight: 700, color: '#98938d', textTransform: 'uppercase', letterSpacing: '0.07em', margin: '14px 0 7px' },
-  demoRow: { display: 'flex', alignItems: 'center', gap: 11, width: '100%', background: '#fff', border: '1px solid #e2deda', borderRadius: 10, padding: '10px 12px', cursor: 'pointer', marginBottom: 6 },
-  demoAvatar: { width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(145deg, #3a3734, #000)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13, flexShrink: 0 },
-  demoName: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700, color: '#131211' },
-  demoTag: { background: '#f2f0ed', color: '#6b6763', fontSize: 9, fontWeight: 700, padding: '2px 6px', borderRadius: 99, textTransform: 'uppercase', letterSpacing: '0.04em' },
-  demoDetail: { display: 'block', fontSize: 12, color: '#6b6763', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  demoGo: { color: '#98938d', fontSize: 16, flexShrink: 0 },
+  demoGroup: { fontSize: 11, fontWeight: 700, color: '#9aa0bb', textTransform: 'uppercase', letterSpacing: '0.07em', margin: '14px 0 7px' },
+  demoRow: { display: 'flex', alignItems: 'center', gap: 11, width: '100%', background: '#fff', border: '1px solid #dfe2ee', borderRadius: 10, padding: '10px 12px', cursor: 'pointer', marginBottom: 6 },
+  demoAvatar: { width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(165deg, #6b72f8, #474ddb)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13, flexShrink: 0 },
+  demoName: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700, color: '#191d33' },
+  demoTag: { background: '#f1f2f8', color: '#6e7590', fontSize: 9, fontWeight: 700, padding: '2px 6px', borderRadius: 99, textTransform: 'uppercase', letterSpacing: '0.04em' },
+  demoDetail: { display: 'block', fontSize: 12, color: '#6e7590', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  demoGo: { color: '#9aa0bb', fontSize: 16, flexShrink: 0 },
   logoWrap: { textAlign: 'center', marginBottom: 28 },
-  logo: { width: 58, height: 58, borderRadius: 16, background: 'linear-gradient(145deg, #3a3734, #000)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' },
-  appName: { fontSize: 26, fontWeight: 800, color: '#131211', margin: '8px 0 4px' },
-  tagline: { color: '#6b6763', fontSize: 14, margin: 0 },
+  homeLink: { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%', background: 'none', border: 'none', color: '#9aa0bb', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '10px 0 0' },
+  appName: { fontSize: 30, fontWeight: 800, color: '#191d33', margin: '12px 0 4px', letterSpacing: '-0.035em' },
+  tagline: { color: '#6e7590', fontSize: 14, margin: 0 },
   form: { display: 'flex', flexDirection: 'column', gap: 14 },
-  label: { fontWeight: 600, color: '#2e2c2a', fontSize: 14 },
-  input: { padding: '14px 16px', borderRadius: 12, border: '2px solid #e2deda', fontSize: 16, outline: 'none', width: '100%', boxSizing: 'border-box' },
+  label: { fontWeight: 600, color: '#343a53', fontSize: 14 },
+  input: { padding: '14px 16px', borderRadius: 12, border: '2px solid #dfe2ee', fontSize: 16, outline: 'none', width: '100%', boxSizing: 'border-box' },
   phoneRow: { display: 'flex', alignItems: 'center', gap: 8 },
-  phonePrefix: { fontSize: 20, fontWeight: 700, color: '#131211', paddingLeft: 4 },
-  btn: { background: 'linear-gradient(160deg, #000 0%, #1d1b1a 48%, #4a4744 100%)', color: '#fff', border: 'none', borderRadius: 12, padding: '16px', fontSize: 16, fontWeight: 700, cursor: 'pointer', marginTop: 4 },
-  backLink: { background: 'none', border: 'none', color: '#131211', cursor: 'pointer', fontSize: 14, padding: '0 0 4px', textAlign: 'left', fontWeight: 600 },
-  error: { background: '#eae7e3', color: '#131211', borderRadius: 10, padding: '12px 16px', marginBottom: 4, fontSize: 14 },
-  hint: { color: '#98938d', fontSize: 12, margin: 0 },
+  phonePrefix: { fontSize: 20, fontWeight: 700, color: '#191d33', paddingLeft: 4 },
+  btn: { background: 'linear-gradient(165deg, #6b72f8 0%, #5b63f5 45%, #474ddb 100%)', color: '#fff', border: 'none', borderRadius: 12, padding: '16px', fontSize: 16, fontWeight: 700, cursor: 'pointer', marginTop: 4 },
+  backLink: { background: 'none', border: 'none', color: '#191d33', cursor: 'pointer', fontSize: 14, padding: '0 0 4px', textAlign: 'left', fontWeight: 600 },
+  error: { background: '#fdeef0', border: '1px solid #f6ccd3', color: '#8f1f34', borderRadius: 10, padding: '12px 16px', marginBottom: 4, fontSize: 14 },
+  hint: { color: '#9aa0bb', fontSize: 12, margin: 0 },
   roleGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 },
-  roleBtn: { display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '14px 8px', borderRadius: 12, border: '2px solid #e2deda', background: '#faf9f7', cursor: 'pointer', transition: 'all 0.2s' },
-  roleBtnActive: { border: '2px solid #131211', background: '#f7f5f3' },
-  uploadBox: { border: '2px dashed #c7c2bc', borderRadius: 12, padding: '24px', display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', background: '#faf9f7' },
+  roleBtn: { display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '14px 8px', borderRadius: 12, border: '2px solid #dfe2ee', background: '#fafbfd', cursor: 'pointer', transition: 'all 0.2s' },
+  roleBtnActive: { border: '2px solid #5b63f5', background: '#eef0fe' },
+  uploadBox: { border: '2px dashed #c6cadd', borderRadius: 12, padding: '24px', display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', background: '#fafbfd' },
 };

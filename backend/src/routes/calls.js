@@ -22,6 +22,24 @@ const { emit } = require('../utils/socket');
 const MAX_ATTEMPTS = 4;          // after this, a human picks up the thread
 const MIN_LEAD_MINUTES = 45;     // never propose something imminent
 
+/**
+ * How far past a declined time to start looking, by attempt number.
+ *
+ * Offering 08:30 to someone who just said 08:00 does not work for them is not
+ * a second option, it is the same option. Each refusal moves the search into
+ * a genuinely different part of the week: later the same day, then the next
+ * day, then two days out.
+ */
+const RETRY_OFFSETS_HOURS = [0, 5, 26, 50];
+
+/** Which part of the day a time falls in, so a retry can land in a new one. */
+function daypart(date) {
+  const h = date.getHours();
+  if (h < 12) return 'morning';
+  if (h < 17) return 'afternoon';
+  return 'evening';
+}
+
 // ─── Slot finding ─────────────────────────────────────────────────────────────
 
 /**
@@ -31,7 +49,7 @@ const MIN_LEAD_MINUTES = 45;     // never propose something imminent
  * Walks forward day by day rather than querying, because availability is
  * stored per weekday and the exclusions come from two tables.
  */
-async function nextFreeSlot(doctorId, after = new Date(), horizonDays = 21) {
+async function nextFreeSlot(doctorId, after = new Date(), horizonDays = 21, avoidDaypart = null) {
   const availability = await Availability.findAll({ where: { doctorId, isOff: false } });
   const byDay = {};
   availability.forEach((a) => { byDay[a.dayOfWeek] = a; });
@@ -75,9 +93,15 @@ async function nextFreeSlot(doctorId, after = new Date(), horizonDays = 21) {
       slot.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
       if (slot <= from) continue;
       if (taken.has(slot.getTime())) continue;
+      // On the same day as a declined slot, skip the part of the day they
+      // already turned down — "I am at work in the morning" stays true at 09:30.
+      if (avoidDaypart && d === 0 && daypart(slot) === avoidDaypart) continue;
       return slot;
     }
   }
+
+  // Everything in the preferred part of the day was taken; take anything.
+  if (avoidDaypart) return nextFreeSlot(doctorId, after, horizonDays, null);
 
   // No published availability, or a fully booked three weeks: fall back to
   // the next working morning so the patient still gets a concrete time.
@@ -236,10 +260,12 @@ router.patch('/:id/decline', auth, requirePatient, async (req, res) => {
       });
     }
 
-    // Look for a slot after the one they turned down, so the next offer is
-    // genuinely different rather than the same morning again.
-    const after = new Date(Math.max(new Date(call.proposedAt).getTime(), Date.now()));
-    const when = await nextFreeSlot(call.doctorId, after);
+    // Look well past the slot they turned down, so the next offer is a real
+    // alternative rather than half an hour later on the same morning.
+    const declined = new Date(call.proposedAt);
+    const offsetHours = RETRY_OFFSETS_HOURS[Math.min(call.attempt, RETRY_OFFSETS_HOURS.length - 1)];
+    const after = new Date(Math.max(declined.getTime() + offsetHours * 36e5, Date.now()));
+    const when = await nextFreeSlot(call.doctorId, after, 21, daypart(declined));
 
     const replacement = await CallRequest.create({
       careRequestId: call.careRequestId,
@@ -288,4 +314,5 @@ router.patch('/:id/cancel', auth, requireClinician, async (req, res) => {
 
 module.exports = router;
 module.exports.nextFreeSlot = nextFreeSlot;
+module.exports.daypart = daypart;
 module.exports.MAX_ATTEMPTS = MAX_ATTEMPTS;

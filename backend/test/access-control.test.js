@@ -362,3 +362,60 @@ test('nothing is readable without a token', async () => {
     assert.equal(res.status, 401, `${url} must require a token`);
   }
 });
+
+// ─── A declined time must produce a real alternative ──────────────────────────
+// Offering 08:30 to somebody who just said 08:00 does not work is the same
+// offer with extra steps. Each refusal has to move into a different part of
+// the week.
+
+test('each re-proposal lands in a genuinely different part of the week', async () => {
+  const first = await call('POST', '/calls', {
+    token: tokens.doctor,
+    body: { patientId: ids.patient, proposedAt: nextWeekday(9, 0).toISOString() },
+  });
+  assert.equal(first.status, 201);
+
+  const times = [new Date(first.body.proposedAt)];
+  let current = first.body.id;
+
+  for (let i = 0; i < 3; i++) {
+    const res = await call('PATCH', `/calls/${current}/decline`, {
+      token: tokens.patient, body: { reason: 'I am at work then' },
+    });
+    assert.equal(res.status, 200);
+    if (!res.body.replacement) break;
+    times.push(new Date(res.body.replacement.proposedAt));
+    current = res.body.replacement.id;
+  }
+
+  assert.ok(times.length >= 3, 'expected at least two re-proposals');
+
+  for (let i = 1; i < times.length; i++) {
+    const gapHours = (times[i] - times[i - 1]) / 36e5;
+    assert.ok(gapHours >= 4,
+      `offer ${i + 1} is only ${gapHours.toFixed(1)}h after the one declined — not a real alternative`);
+    const sameDay = times[i].toDateString() === times[i - 1].toDateString();
+    const samePart = daypartOf(times[i]) === daypartOf(times[i - 1]);
+    assert.ok(!(sameDay && samePart),
+      `offer ${i + 1} is the same part of the same day as the declined one`);
+  }
+
+  // And every offer is still inside the clinician's published hours.
+  times.forEach((t) => {
+    assert.ok(t.getHours() >= 9 && t.getHours() < 17, `${t.toISOString()} is outside 09:00–17:00`);
+    assert.ok(![0, 6].includes(t.getDay()), `${t.toISOString()} falls at a weekend`);
+  });
+});
+
+function daypartOf(d) {
+  const h = d.getHours();
+  return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
+}
+
+/** The next Mon–Fri at a given time, at least a day out. */
+function nextWeekday(hour, minute) {
+  const d = new Date(Date.now() + 864e5);
+  d.setHours(hour, minute, 0, 0);
+  while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() + 1);
+  return d;
+}

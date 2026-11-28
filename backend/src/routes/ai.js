@@ -62,26 +62,75 @@ STYLE: warm, plain, unhurried. Short paragraphs. Many patients have low literacy
 // knowledge base rather than a stub, because "resolve it without a doctor" has
 // to work in a clinic with no credit on the API account.
 
+/**
+ * Which playbook a complaint belongs to.
+ *
+ * This used to be a ladder of regexes where the first hit won, and generic
+ * words sat high up it: "my ankle is swollen and sore" matched /sore/ in the
+ * skin branch and the agent confidently advised the patient to stop using
+ * their washing powder. So categories are now scored, strong signals outweigh
+ * weak ones, and the vague words that appear in every complaint ("sore",
+ * "pain", "unwell") carry almost nothing on their own.
+ *
+ * `strong` terms name a body part or a mechanism. `weak` terms are
+ * supporting evidence. A category wins on total score, and a tie goes to the
+ * one with the most strong hits.
+ *
+ * `boost` exists for one category. Paediatric is about WHO the patient is
+ * rather than which system is affected, and it changes everything downstream
+ * — "fever and a rash" in an adult is a cough-and-cold conversation, and in a
+ * four-year-old it is a same-day assessment. So a named child outranks the
+ * symptom.
+ */
+const CATEGORY_TERMS = {
+  // Checked before everything else: these must never be worked through
+  // with self-care advice, so they are allowed to win on a single hit.
+  meningitis_concern: { urgent: true, strong: [/\bstiff\b[^.?!]{0,12}\bneck\b/, /\bneck\b[^.?!]{0,14}\bstiff/], weak: [] },
+  chest:     { urgent: true, strong: [/\bchest\b/, /\bpalpitat/, /\bheart\b(?![^.?!]{0,10}\bburn)/], weak: [/\bpressure\b/, /\btight/] },
+  breathing: { urgent: true, strong: [/\bbreath/, /\bwheez/, /\basthma\b/, /\bcopd\b/, /\binhaler\b/], weak: [/\bshort of\b/] },
+
+  headache:          { strong: [/\bhead(ache)?\b/, /\bmigraine\b/, /\btemples?\b/, /\bskull\b/], weak: [/\bthrobb/, /\bpressure\b/, /\blight hurts\b/] },
+  stomach:           { strong: [/\bstomach\b/, /\bbelly\b/, /\babdom/, /\bvomit/, /\bdiarr/, /\bbowel/, /\bconstipat/, /\bnausea\b/, /\breflux\b/, /\bheartburn\b/, /\bindigest/], weak: [/\bcramp/, /\bbloat/, /\bappetite\b/] },
+  respiratory:       { strong: [/\bcough/, /\bthroat\b/, /\bcold\b/, /\bflu\b/, /\bfever\b/, /\btemperature\b/, /\bsneez/, /\bblocked nose\b/, /\brunny nose\b/, /\bphlegm\b/], weak: [/\bshivery\b/, /\bhot and cold\b/] },
+  back:              { strong: [/\bback\b/, /\bspine\b/, /\bsciatic/, /\blower back\b/], weak: [/\blifting\b/, /\bdown my leg\b/] },
+  skin:              { strong: [/\brash\b/, /\bskin\b/, /\bitch/, /\bboil\b/, /\bspots?\b/, /\bblister/, /\beczema\b/, /\bhives\b/, /\bpsorias/], weak: [/\bbump\b/, /\bdry\b/, /\bred\b/] },
+  dizziness:         { strong: [/\bdizz/, /\bfaint/, /\bvertigo\b/, /\blight.?head/, /\bspinning\b/, /\bbalance\b/], weak: [/\bwobbly\b/] },
+  musculoskeletal:   { strong: [/\bjoint/, /\bknee\b/, /\bshoulder\b/, /\bankle\b/, /\bwrist\b/, /\belbow\b/, /\bhip\b/, /\bmuscle\b/, /\bsprain/, /\btwist(ed)?\b/, /\bstrain(ed)?\b/, /\bfoot\b/, /\bhand\b/, /\barm\b/, /\bleg\b/, /\bneck\b/, /\btendon\b/, /\barthrit/], weak: [/\bswollen\b/, /\bswelling\b/, /\bstiff\b/, /\bsore\b/, /\bbruis/, /\binjur/, /\bfell\b/, /\bfootball\b/] },
+  eye:               { strong: [/\beyes?\b/, /\bvision\b/, /\bsight\b/, /\bconjunctiv/, /\bcontact lens/], weak: [/\bblurr/, /\bwatery\b/] },
+  ear:               { strong: [/\bears?\b/, /\bhearing\b/, /\btinnitus\b/, /\bdeaf/], weak: [/\bringing\b/, /\bmuffled\b/] },
+  urinary:           { strong: [/\burin/, /\bbladder\b/, /\bkidney/, /\bpass(ing)? water\b/, /\bwee\b/, /\bcystitis\b/, /\buti\b/], weak: [/\bburning\b/, /\bgoing more often\b/] },
+  gynae:             { strong: [/\bperiods?\b/, /\bmenstr/, /\bpregnan/, /\bvaginal\b/, /\bdischarge\b/, /\bsmear\b/, /\bmenopaus/], weak: [/\bcramp/, /\bspotting\b/] },
+  paediatric:        { boost: 12, strong: [/\bmy (child|son|daughter|baby)\b/, /\binfant\b/, /\btoddler\b/, /\bnewborn\b/, /\bshe is (one|two|three|four|five|\d+)\b/, /\bhe is (one|two|three|four|five|\d+)\b/], weak: [/\bnappy\b/, /\bfeed(ing)?\b/] },
+  mental_health:     { strong: [/\banxi/, /\bdepress/, /\bpanic\b/, /\bmood\b/, /\bsuicid/, /\bstress(ed)?\b/, /\bcannot cope\b/, /\bcan.?t cope\b/], weak: [/\bsleep/, /\bworried\b/, /\bsad\b/, /\bcrying\b/] },
+  dental:            { strong: [/\btooth\b/, /\bteeth\b/, /\bdental\b/, /\bgums?\b/, /\bmolar\b/, /\bfilling\b/], weak: [/\bchew/, /\bbite\b/] },
+};
+
+const STRONG_POINTS = 10;
+const WEAK_POINTS = 2;
+
 function detectSymptom(text) {
   const t = (text || '').toLowerCase();
-  if (/stiff neck|neck stiff/.test(t)) return 'meningitis_concern';
-  if (/head|migraine|skull/.test(t)) return 'headache';
-  if (/chest|heart|palpitat/.test(t)) return 'chest';
-  if (/breath|breathing|wheez|asthma/.test(t)) return 'breathing';
-  if (/stomach|belly|abdomen|nausea|vomit|diarr|bowel|gut|constipat/.test(t)) return 'stomach';
-  if (/cough|throat|cold|flu|fever|temperature|sneez/.test(t)) return 'respiratory';
-  if (/back|spine|hip/.test(t)) return 'back';
-  if (/skin|rash|itch|bump|sore|boil/.test(t)) return 'skin';
-  if (/dizzy|faint|balance|light.?head/.test(t)) return 'dizziness';
-  if (/joint|knee|shoulder|arm|leg|muscle|ankle|sprain/.test(t)) return 'musculoskeletal';
-  if (/eye|vision|sight/.test(t)) return 'eye';
-  if (/ear|hearing|deaf/.test(t)) return 'ear';
-  if (/pee|urine|bladder|kidney|urinat/.test(t)) return 'urinary';
-  if (/period|menstr|pregnan|discharge|vaginal/.test(t)) return 'gynae';
-  if (/child|baby|infant|toddler|newborn/.test(t)) return 'paediatric';
-  if (/sleep|stress|anxious|anxiety|worried|depress|sad|mood/.test(t)) return 'mental_health';
-  if (/tooth|teeth|dental|gum/.test(t)) return 'dental';
-  return 'general';
+  if (!t.trim()) return 'general';
+
+  let best = { category: 'general', score: 0, strong: 0 };
+
+  for (const [category, terms] of Object.entries(CATEGORY_TERMS)) {
+    const strong = (terms.strong || []).filter((re) => re.test(t)).length;
+    const weak = (terms.weak || []).filter((re) => re.test(t)).length;
+    if (!strong && !weak) continue;
+
+    // The three urgent categories only need one clear signal; everything
+    // else has to actually name a body part before it can win.
+    if (terms.urgent && strong > 0) return category;
+    if (!strong) continue;
+
+    const score = strong * STRONG_POINTS + weak * WEAK_POINTS + (terms.boost || 0);
+    if (score > best.score || (score === best.score && strong > best.strong)) {
+      best = { category, score, strong };
+    }
+  }
+
+  return best.category;
 }
 
 /**
@@ -746,3 +795,4 @@ module.exports = router;
 module.exports.offlineAgent = offlineAgent;
 module.exports.interpret = interpret;
 module.exports.emergencyIn = emergencyIn;
+module.exports.detectSymptom = detectSymptom;

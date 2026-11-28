@@ -16,7 +16,7 @@ const fs = require('node:fs');
 process.env.SQLITE_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'iris-agent-')), 'test.db');
 delete process.env.OPENAI_API_KEY;
 
-const { offlineAgent, interpret, emergencyIn } = require('../src/routes/ai');
+const { offlineAgent, interpret, emergencyIn, detectSymptom } = require('../src/routes/ai');
 const { scoreRedFlags } = require('../src/services/priority');
 const { mentionsAffirmatively } = require('../src/services/negation');
 
@@ -38,6 +38,65 @@ function converse(answers, { maxTurns = 14 } = {}) {
   }
   return { out: replies[replies.length - 1], replies, messages };
 }
+
+// ─── It picks the right playbook ──────────────────────────────────────────────
+// The matcher used to be a ladder where the first regex won, with generic
+// words near the top. "My ankle is swollen and sore" hit /sore/ in the skin
+// branch, and the agent advised the patient to change their washing powder —
+// a confidently wrong answer, which is the worst kind this product can give.
+
+const CATEGORIES = [
+  ['I twisted my right ankle playing football. It is swollen and sore but I can still walk on it.', 'musculoskeletal'],
+  ['My knee is sore after running', 'musculoskeletal'],
+  ['I have an itchy rash on my arms since I changed washing powder', 'skin'],
+  ['I have had a tight band headache for two days', 'headache'],
+  ['Burning in my upper stomach after eating, especially lying down', 'stomach'],
+  ['I have had a cough and a blocked nose for three days and I feel hot', 'respiratory'],
+  ['A dull ache in my chest when I walk uphill', 'chest'],
+  ['My breathing has been getting worse and I wheeze a lot', 'breathing'],
+  ['I keep getting burning when I pass urine', 'urinary'],
+  ['My lower back hurts and the pain goes down my right leg', 'back'],
+  ['I feel anxious all the time and I cannot sleep', 'mental_health'],
+  ['My tooth has been aching since Monday', 'dental'],
+  ['I feel lightheaded when I stand up quickly', 'dizziness'],
+  ['My right eye is red and sticky in the mornings', 'eye'],
+  ['My left ear is painful and my hearing is muffled', 'ear'],
+  ['My periods have become much heavier', 'gynae'],
+  ['A stiff neck and I feel unwell', 'meningitis_concern'],
+  ['I just feel run down and tired all the time', 'general'],
+];
+
+for (const [text, expected] of CATEGORIES) {
+  test(`"${text.slice(0, 42)}…" is handled as ${expected}`, () => {
+    assert.equal(detectSymptom(text), expected);
+  });
+}
+
+test('a named child outranks the symptom, because the advice is different', () => {
+  // "Fever and a rash" is a cough-and-cold conversation in an adult and a
+  // same-day assessment in a four-year-old.
+  assert.equal(detectSymptom('My daughter is four and she has a fever and a rash'), 'paediatric');
+  assert.equal(detectSymptom('My baby will not feed and is very sleepy'), 'paediatric');
+  assert.equal(detectSymptom('I have a fever and a rash'), 'respiratory');
+});
+
+test('a generic word alone never picks a playbook', () => {
+  // Each of these appears in half of all complaints and names no body part.
+  ['it is sore', 'I have pain', 'I feel unwell', 'there is swelling', 'it is red']
+    .forEach((text) => assert.equal(detectSymptom(text), 'general', `"${text}" should not pick a category`));
+});
+
+test('the ankle case gets musculoskeletal advice, not skin advice', () => {
+  const { out } = converse([
+    'I twisted my right ankle playing football and it is swollen and sore',
+    'My right ankle, I twisted it on Saturday playing football',
+    'Some swelling but it looks the normal shape, no redness',
+    'Yes I can still walk on it',
+  ]);
+  assert.equal(out.resolved, true);
+  assert.match(out.reply, /ice|elevate|weight|sprain/i, 'should be sprain advice');
+  assert.doesNotMatch(out.reply, /washing powder|emollient|petroleum jelly/i, 'must not be skin advice');
+});
 
 // ─── It opens by listening ────────────────────────────────────────────────────
 

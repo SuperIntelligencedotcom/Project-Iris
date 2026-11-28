@@ -4,8 +4,8 @@ import { initReactI18next } from 'react-i18next';
 const resources = {
   en: {
     translation: {
-      appName: 'Telemedicine',
-      tagline: 'Quality healthcare, wherever you are',
+      appName: 'Iris',
+      tagline: 'Care that starts with an answer',
       login: 'Login',
       enterPhone: 'Enter your phone number',
       sendOTP: 'Send Code',
@@ -78,7 +78,7 @@ const resources = {
   },
   sw: {
     translation: {
-      appName: 'Huduma ya Afya',
+      appName: 'Iris',
       tagline: 'Huduma bora ya afya, popote ulipo',
       login: 'Ingia',
       enterPhone: 'Weka nambari yako ya simu',
@@ -138,7 +138,7 @@ const resources = {
   },
   fr: {
     translation: {
-      appName: 'Télémédecine',
+      appName: 'Iris',
       tagline: 'Des soins de qualité, où que vous soyez',
       login: 'Connexion',
       enterPhone: 'Entrez votre numéro de téléphone',
@@ -189,7 +189,7 @@ const resources = {
   },
   ha: {
     translation: {
-      appName: 'Kiwon Lafiya',
+      appName: 'Iris',
       tagline: 'Kyakkyawan kiwon lafiya, ko ina kake',
       login: 'Shiga',
       enterPhone: 'Shigar da lambar wayarka',
@@ -213,7 +213,7 @@ const resources = {
   },
   yo: {
     translation: {
-      appName: 'Itọju Ilera',
+      appName: 'Iris',
       tagline: 'Itọju ilera didara, nibikibi ti o wa',
       login: 'Wọle',
       enterPhone: 'Tẹ nọmba foonu rẹ sii',
@@ -237,7 +237,7 @@ const resources = {
   },
   am: {
     translation: {
-      appName: 'ቴሌሜዲሲን',
+      appName: 'Iris',
       tagline: 'ጥራት ያለው የጤና አገልግሎት፣ በየትኛውም ቦታ',
       login: 'ግባ',
       enterPhone: 'የስልክ ቁጥርህን አስገባ',

@@ -1,7 +1,34 @@
 # Project Iris
 
-Remote healthcare built for Africa — works on a weak signal, degrades
-gracefully, available in 6 languages.
+**Care that starts with an answer.**
+
+Most health worries do not need an appointment — they need a straight answer
+today. So Iris inverts the usual telemedicine shape: a patient does not browse
+doctors and does not pick a slot. They describe the problem, a clinical AI
+agent resolves what it safely can, and a clinician is brought in only when one
+is genuinely needed — and the clinician offers the call, not the other way
+round.
+
+Built for weak signals, degrades gracefully, available in 6 languages.
+
+---
+
+## The three rules the product is built on
+
+**1. Access runs one way.** Clinicians see lists of patients. Patients never
+see lists of clinicians, cannot read another patient's record, and cannot book
+a slot. Enforced server-side in `src/middleware/auth.js` and covered by
+`backend/test/access-control.test.js`.
+
+**2. The agent resolves before it escalates.** Iris is not a form that
+collects symptoms for a doctor to read. Its job is to close the issue: safe
+self-care advice, what to expect, and the exact signs that mean come back.
+A doctor is a scarce resource, spent only where one is needed.
+
+**3. Calls are offered, never requested.** A clinician proposes a time. The
+patient's only two moves are accept and decline — and a decline is answered
+automatically with the clinician's next free slot, in a different part of the
+week, up to four times before a human takes over.
 
 ---
 
@@ -26,8 +53,9 @@ No PostgreSQL needed: it falls back to SQLite automatically.
 
 ## Seeing it without signing in
 
-Open **http://localhost:3000/demo** — or tap *"See an example call"* on the
-sign-in screen.
+Open **http://localhost:3000** for the front page and the ad — no account
+needed. For the call screens, **http://localhost:3000/demo**, or tap
+*"See an example call"* on the sign-in screen.
 
 Two walkthroughs run with no account, no second device, no camera and no
 microphone. The other person is scripted, so the screens can be demonstrated
@@ -51,22 +79,22 @@ has history behind it. `node seed.js` prints this list with live counts.
 
 | Name | Phone | What their account shows |
 |---|---|---|
-| James Mwangi | `+254712000001` | Deepest history — hypertension + Type 2 diabetes, repeat prescriptions, HbA1c and lipid results, paid and pending bills |
-| Ngozi Obi | `+234812000002` | **A call already in progress.** Asthma + suspected atrial fibrillation, cardiology referral letter, ECG report |
+| James Mwangi | `+254712000001` | Deepest history — hypertension + Type 2 diabetes, repeat prescriptions, HbA1c and lipid results, bills. **Has a call offer waiting**, and a case Iris escalated |
+| Ngozi Obi | `+234812000002` | **Has already declined one call**, so the automatic re-proposal is visible. Asthma losing control, cardiology referral, ECG report |
 | Amara Diallo | `+224622000003` | French. Disc herniation with sciatica, physiotherapy referral, MRI report |
 | Kebede Alemu | `+251912000004` | Amharic. Acute tonsillitis — short, recent episode with a throat swab result |
 | Grace Achieng | `+254733000005` | Swahili. Antenatal care at 26 weeks — growth scan, glucose tolerance test, danger-sign counselling |
 | Tunde Bakare | `+234805000006` | Yorùbá. Psoriasis managed by photo review, hospital referral |
 | Sibongile Dube | `+27815000007` | Anxiety + migraine — GAD-7 scores, mental-health notes |
 | Moussa Traoré | `+22376000008` | French. COPD — spirometry, chest X-ray, rescue pack, rehab referral |
-| Hawa Sesay | `+23276000009` | A child's account held by her mother — paediatric asthma, spacer technique |
+| Hawa Sesay | `+23276000009` | A child's account held by her mother. **Top of every doctor's queue** — a four-year-old with fever and a new rash, during a measles resurgence |
 | Chipo Banda | `+260977000010` | Hypothyroidism — dose adjusted on a blood result |
 
 ### Doctors and staff
 
 | Name | Phone | What they see |
 |---|---|---|
-| Dr. Amina Hassan | `+254700000001` | General practice — the fullest clinic list |
+| Dr. Amina Hassan | `+254700000001` | General practice — the fullest clinic list, and a ranked queue with a high-priority child at the top |
 | Dr. Kwame Mensah | `+233200000002` | Cardiology — has the live call waiting |
 | Fatima Ibrahim | `+234800000003` | Paediatric nurse |
 | Dr. Thandiwe Nkosi | `+27820000004` | Obstetrics & gynaecology |
@@ -81,26 +109,120 @@ has history behind it. `node seed.js` prints this list with live counts.
 
 ---
 
+## How the patient flow works
+
+```
+         "I have had a headache for three days…"
+                          │
+                   ┌──────▼──────┐
+                   │  Iris agent │  listens, asks only what changes the advice
+                   └──────┬──────┘
+          ┌───────────────┼────────────────┐
+          ▼               ▼                ▼
+      RESOLVED        ESCALATE         EMERGENCY
+   a plan for today   to a doctor    seek care now
+   (most cases)       with the       + a doctor is
+                      transcript     alerted
+                          │
+                   ┌──────▼──────────────────────┐
+                   │  ranked clinical queue      │  highest need first
+                   └──────┬──────────────────────┘
+                          ▼
+                 doctor offers a call
+                          │
+                 ┌────────┴────────┐
+            "That works"       "Not then"
+                 │                 │
+            appointment      new time sent
+                             automatically
+```
+
+---
+
+## Priority: how the queue is ordered
+
+A doctor's list reads top to bottom. Every case is scored out of 100 by
+`backend/src/services/priority.js`, and every point carries a reason the
+clinician can read:
+
+| Input | Up to | What it looks at |
+|---|---|---|
+| Red flags | 45 | Stroke signs, cardiac pain, breathing failure, bleeding, seizure, non-blanching rash, suicidal ideation |
+| World signals | 30 | What is actually circulating — see below |
+| Agent triage | 20 | What Iris concluded |
+| Vitals | 20 | Latest readings outside safe range |
+| Vulnerability | 14 | Age, pregnancy, comorbidity load |
+| Waiting | 10 | Nothing should sit unanswered |
+
+Bands: **critical** ≥ 60 · **high** ≥ 38 · **medium** ≥ 18 · **low** below that.
+
+### It knows what is going round
+
+`backend/src/services/worldHealth.js` keeps a current picture of outbreaks and
+seasonal surges and folds it into every score, so a fever during a dengue
+surge outranks a fever on a quiet week. With `OPENAI_API_KEY` set it
+researches live, every six hours. Without one it falls back to a real
+month-and-region epidemiological baseline — malaria transmission peaks,
+meningitis-belt dry season, cholera activity, measles resurgence — so the
+feature works with no keys at all.
+
+### "No chest pain" is not chest pain
+
+Ruling a symptom out is the single most common thing said in a triage
+transcript, and matching bare keywords put the calmest patient at the top of
+the queue. `services/negation.js` reads the clause around every match, and
+`services/redflags.js` holds one pattern library shared by the agent and the
+queue — so "my face has started drooping" is caught as readily as "face
+drooping", and "no chest pain, no weakness" scores zero.
+
+---
+
 ## Design
 
-**Monochrome.** No hues anywhere. Meaning is carried by weight, fill and
-contrast instead of colour:
+**Iris** — one signature hue, and a small deliberate set of clinical tones.
 
-- **Solid black** — happening now, or needs you
-- **Outlined** — scheduled, nothing to do yet
-- **Soft grey** — finished or inactive
+The product used to be pure greyscale, which meant priority had to be spelled
+out in words. Iris keeps the calm, low-contrast feel and adds colour only
+where it carries clinical meaning:
 
-Because there is no red to warn with and no green to reassure with, urgency is
-spelled out in words (an `Urgent` tag, a written notice) rather than implied by
-a colour an eye might miss.
+| Token | Used for |
+|---|---|
+| **Iris** `#5b63f5` | Every action, and the medium band. An indigo-periwinkle — deliberately not the teal every other health app reaches for |
+| **Critical** `#d6455d` | Red flags, failing vitals, emergencies |
+| **High** `#dc8625` | Needs attention today |
+| **Steady** `#17a47c` | Resolved, normal, confirmed |
+| **Indigo ink** `#191d33` | Text and dark surfaces — never flat black |
 
-The signature is a **fade between black and white** — sign-in and splash
-screens run the full ramp, dashboard heroes start black and dissolve into grey,
-the sidebar darkens top to bottom, and call screens sit in a black vignette.
+Nothing outside priority, vitals and status is allowed to use a clinical tone,
+which is what stops the interface becoming a wall of traffic lights.
 
-Tokens live in **`frontend/src/theme.js`**; global styles, fade utilities and
-animations in **`frontend/src/index.css`**. Change the ramp in those two files
-and the whole product follows.
+Tokens live in **`frontend/src/theme.js`**; global styles and animations in
+**`frontend/src/index.css`**. Change those two files and the whole product
+follows.
+
+### The ad
+
+**`frontend/src/components/DemoAd.js`** is a fifty-second narrated spot that
+plays in the page rather than loading a video file. Each scene is built from
+the same components as the product, and the narration is read live by the best
+speech voice the viewer's browser has installed — Apple's Siri and Enhanced
+voices, Microsoft's Natural neural voices, Google's remote voices. All free,
+nothing to host, and not the flat synthesiser everyone recognises as a robot.
+`frontend/src/services/voice.js` ranks what is installed, avoids the novelty
+voices, and reads sentence by sentence so it sounds measured rather than
+breathless. Captions are on by default.
+
+Watch it from the front page, or from **Watch the ad** in the top bar.
+
+### Not being cut off
+
+The old agent set `continuous = false` on speech recognition, which ends
+recognition at the first pause — so a patient drawing breath mid-sentence was
+treated as a patient who had finished. `services/voice.js` now keeps the
+microphone open through pauses, shows a live transcript so you can see you are
+being heard, and submits only after a three-second silence plus a visible
+countdown with **I have not finished** on it. While Iris is speaking there is
+always a **Let me speak** control that stops it mid-sentence.
 
 ### Kept deliberately simple
 
@@ -132,25 +254,62 @@ Messages written offline queue in IndexedDB and send on reconnection.
 ```
 Project-205/
 ├── backend/
-│   ├── index.js            # entry point (port 5001)
-│   ├── seed.js             # the demo world
+│   ├── index.js              # HTTP server + socket + boot (port 5001)
+│   ├── seed.js               # the demo world
+│   ├── test/                 # node --test
+│   │   ├── access-control.test.js   # the one-way access rules
+│   │   └── agent.test.js            # the agent resolves before it escalates
 │   └── src/
-│       ├── models/         # Sequelize models
-│       ├── routes/         # auth, appointments, consultations, prescriptions, admin…
-│       ├── middleware/     # JWT auth, role checks
-│       └── utils/          # Socket.IO handler
+│       ├── app.js            # the express app, no listener  ← importable by tests
+│       ├── models/           # Sequelize models
+│       ├── routes/
+│       │   ├── care.js       # care requests — the patient's only way in
+│       │   ├── calls.js      # clinician offers, patient answers
+│       │   ├── ai.js         # the Iris agent + offline self-care knowledge base
+│       │   ├── doctors.js    # /me/patients — the ranked patient list
+│       │   └── …             # auth, appointments, consultations, prescriptions, admin
+│       ├── services/
+│       │   ├── priority.js     # the 0–100 score and its reasons
+│       │   ├── worldHealth.js  # what is circulating, live or baseline
+│       │   ├── redflags.js     # one pattern library, shared
+│       │   └── negation.js     # "no chest pain" is not chest pain
+│       ├── middleware/       # JWT auth + the role guards
+│       └── utils/            # Socket.IO handler + emit()
 └── frontend/
     └── src/
-        ├── theme.js        # monochrome tokens  ← start here for styling
-        ├── index.css       # globals, fades, animations
+        ├── theme.js          # Iris tokens  ← start here for styling
+        ├── index.css         # globals, animations
         ├── pages/
-        │   ├── demo/       # the example video and phone calls
-        │   ├── patient/    # dashboard, booking, records, payments, profile
-        │   └── doctor/     # dashboard, availability, profile
-        ├── components/     # Layout, Card, AITriage, forms
-        ├── services/       # offline (IndexedDB), pdf (jsPDF)
-        └── i18n/           # all 6 languages
+        │   ├── Landing.js    # the front page
+        │   ├── demo/         # the example video and phone calls
+        │   ├── patient/      # Care (the front door), dashboard, records, payments
+        │   └── doctor/       # Patients (the ranked list), dashboard, availability
+        ├── components/
+        │   ├── IrisAgent.js  # the conversation — does not interrupt
+        │   ├── DemoAd.js     # the narrated spot
+        │   ├── CallOffers.js # accept / decline, and the automatic new time
+        │   └── Logo.js, Card.js, forms
+        ├── services/
+        │   ├── voice.js      # voice selection, speaking, patient listening
+        │   └── offline (IndexedDB), pdf (jsPDF)
+        └── i18n/             # all 6 languages
 ```
+
+### API, in brief
+
+| Route | Who | What |
+|---|---|---|
+| `POST /api/care-requests` | patient | Leave a complaint. The front door. |
+| `PATCH /api/care-requests/:id` | patient (own) | The agent conversation and its outcome |
+| `GET /api/care-requests/queue` | clinician | The ranked queue — `?q=` `?band=` |
+| `GET /api/care-requests/:id/brief` | clinician | Transcript + reasoning + full history, one request |
+| `GET /api/doctors/me/patients` | clinician | The patient list — `?q=` `?band=` `?scope=` |
+| `GET /api/doctors` | **clinician only** | The clinician directory. 403 for a patient. |
+| `POST /api/calls` | **clinician only** | Offer a call. No patient equivalent exists. |
+| `PATCH /api/calls/:id/accept` | patient | Writes the appointment |
+| `PATCH /api/calls/:id/decline` | patient | Returns the replacement offer |
+| `POST /api/ai/agent` | both | The agent turn — `{ reply, phase, resolved, escalate }` |
+| `GET /api/ai/signals` | both | What is currently circulating |
 
 ---
 
@@ -163,7 +322,8 @@ Project-205/
 | `JWT_SECRET` | Secret for signing JWTs |
 | `AT_API_KEY` / `AT_USERNAME` | Africa's Talking, for real SMS. Without them the code is logged to the console |
 | `CLIENT_URL` | Frontend origin, for CORS |
-| `OPENAI_API_KEY` | Optional — powers the AI triage questions |
+| `OPENAI_API_KEY` | Optional. Powers the Iris agent and the live world-health research. Without it both fall back to the built-in knowledge base and epidemiological baseline — everything still works |
+| `SQLITE_PATH` | Optional. Points SQLite at a different file; the test suite uses it for a throwaway database |
 
 The frontend reads `REACT_APP_API_URL` and `REACT_APP_SOCKET_URL` from
 `frontend/.env`.
@@ -173,5 +333,21 @@ The frontend reads `REACT_APP_API_URL` and `REACT_APP_SOCKET_URL` from
 ## Tests
 
 ```bash
-cd frontend && npm test
+cd backend  && npm test     # 73 tests — access control, calls, the agent
+cd frontend && npm test     # 13 tests — render smoke tests
 ```
+
+The backend suite is the one that matters. It holds the access boundary as
+executable rules — every assertion is a route that would otherwise quietly
+reopen a hole — plus the decline-and-re-propose loop and the agent resolving
+real presentations without a doctor.
+
+A few of them exist because they caught something:
+
+- `"My ankle is swollen and sore"` once matched `/sore/` in the skin branch
+  and the agent advised the patient to change their washing powder. The
+  category matcher is now scored, and generic words pick nothing on their own.
+- Declining 08:00 once produced an offer of 08:30. Each refusal now moves into
+  a different part of the week.
+- `"No chest pain"` once scored 45 points as a cardiac event and put the
+  calmest patient at the top of the queue.

@@ -115,7 +115,7 @@ export default function ConsultRoom() {
     return () => { socket.disconnect(); localStreamRef.current?.getTracks().forEach((t) => t.stop()); peerRef.current?.close(); };
   }, [consultation, token]);
 
-  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+  useEffect(() => { messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' }); }, [messages]);
 
   const setupPeer = async () => {
     const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
