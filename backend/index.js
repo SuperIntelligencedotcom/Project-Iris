@@ -6,6 +6,7 @@ const { buildApp, allowedOrigin } = require('./src/app');
 const { sequelize } = require('./src/models');
 const { initSocket } = require('./src/utils/socket');
 const worldHealth = require('./src/services/worldHealth');
+const { ensureDemoAccounts } = require('./src/services/demoAccounts');
 
 const app = buildApp();
 const server = http.createServer(app);
@@ -27,6 +28,14 @@ const PORT = process.env.PORT || 5001;
 // Postgres tolerates alter, so keep it there for schema drift during the demo.
 const syncOptions = process.env.DATABASE_URL ? { alter: true } : {};
 sequelize.sync(syncOptions)
+  // One patient and one doctor, with a history behind them, so the sign-in
+  // list is never empty on a database that has not been through seed.js.
+  // Idempotent, and it never touches an account it did not create, so a
+  // seeded database and a database of real sign-ups both come through
+  // unchanged. A failure here is not worth refusing to start over.
+  .then(() => ensureDemoAccounts().catch((err) => {
+    console.warn('Demo accounts could not be prepared:', err.message);
+  }))
   .then(() => {
     server.listen(PORT, () => {
       console.log(`\n◉ Iris backend on port ${PORT}`);

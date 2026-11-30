@@ -152,6 +152,7 @@ export default function Login() {
                             <span style={{ textAlign: 'left', minWidth: 0, flex: 1 }}>
                               <span style={styles.demoName}>
                                 {a.name}
+                                {a.demo && <span style={styles.readyTag}>ready to try</span>}
                                 {a.pending && <span style={styles.demoTag}>awaiting approval</span>}
                               </span>
                               <span style={styles.demoDetail}>{a.detail || a.role}</span>
@@ -329,6 +330,7 @@ const styles = {
   demoRow: { display: 'flex', alignItems: 'center', gap: 11, width: '100%', background: '#fff', border: '1px solid #dfe2ee', borderRadius: 10, padding: '10px 12px', cursor: 'pointer', marginBottom: 6 },
   demoAvatar: { width: 32, height: 32, borderRadius: '50%', background: 'linear-gradient(165deg, #6b72f8, #474ddb)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 13, flexShrink: 0 },
   demoName: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700, color: '#191d33' },
+  readyTag: { background: '#eef0fe', color: '#474ddb', fontSize: 9, fontWeight: 700, padding: '2px 6px', borderRadius: 99, textTransform: 'uppercase', letterSpacing: '0.04em' },
   demoTag: { background: '#f1f2f8', color: '#6e7590', fontSize: 9, fontWeight: 700, padding: '2px 6px', borderRadius: 99, textTransform: 'uppercase', letterSpacing: '0.04em' },
   demoDetail: { display: 'block', fontSize: 12, color: '#6e7590', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   demoGo: { color: '#9aa0bb', fontSize: 16, flexShrink: 0 },

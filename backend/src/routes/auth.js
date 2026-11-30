@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const { User, PatientProfile, DoctorProfile } = require('../models');
 const { jwtSecret } = require('../services/secret');
 const { createUpload } = require('../services/upload');
+const { DEMO_PHONES } = require('../services/demoAccounts');
 
 const upload = createUpload({ maxFileSize: 5 * 1024 * 1024 });
 
@@ -156,6 +157,7 @@ router.post('/complete-profile', upload.single('credential'), async (req, res) =
 function summarise(text) {
   const cleaned = String(text || '')
     .replace(/\([^)]*\)/g, '')        // drop "(diagnosed 2015)" and friends
+    .replace(/\s+([,;.])/g, '$1')     // and the space the aside left behind
     .replace(/\s{2,}/g, ' ')
     .trim();
   if (!cleaned || /^none\b/i.test(cleaned)) return '';
@@ -175,7 +177,7 @@ router.get('/demo-accounts', async (req, res) => {
 
     const seeded = users.filter((u) => u.patientProfile || u.doctorProfile || u.role === 'admin');
 
-    res.json(seeded.map((u) => ({
+    const rows = seeded.map((u) => ({
       name: u.name,
       phone: u.phone,
       role: u.role,
@@ -188,7 +190,16 @@ router.get('/demo-accounts', async (req, res) => {
         || (u.role === 'admin' ? 'Approvals and oversight' : '')
         || (u.role === 'patient' ? 'No ongoing conditions' : ''),
       pending: u.credentialStatus === 'pending',
-    })));
+      // The two this server guarantees. Marked so the sign-in list can say
+      // which accounts are there for trying the product out.
+      demo: DEMO_PHONES.has(u.phone),
+    }));
+
+    // Demo accounts lead their group: on a seeded database they were created
+    // last, and the one account anybody needs would otherwise be at the end
+    // of a scrolling list.
+    rows.sort((a, b) => Number(b.demo) - Number(a.demo));
+    res.json(rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
