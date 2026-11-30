@@ -5,6 +5,7 @@ import Layout from '../../components/Layout';
 import Card, { SectionHeader, Badge, Field } from '../../components/Card';
 import { useAuth } from '../../context/AuthContext';
 import { downloadPrescriptionPDF } from '../../services/pdf';
+import { assetUrl } from '../../config';
 
 const statusColor = { completed: 'green', active: 'blue', cancelled: 'red', waiting: 'yellow' };
 
@@ -136,7 +137,7 @@ export default function MedicalRecords() {
                   <div style={{ color: '#98938d', fontSize: 12 }}>{t.date}</div>
                 </div>
                 {t.fileUrl && (
-                  <a href={`http://localhost:5001${t.fileUrl}`} target="_blank" rel="noreferrer" style={{ color: '#131211', fontSize: 13, fontWeight: 600, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <a href={assetUrl(t.fileUrl)} target="_blank" rel="noreferrer" style={{ color: '#131211', fontSize: 13, fontWeight: 600, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
                     <Download size={14} /> View
                   </a>
                 )}

@@ -460,20 +460,33 @@ Project-205/
 
 ---
 
+## Deployment
+
+For the full Railway + Vercel walkthrough, including the free-tier tradeoff,
+hosted Postgres, persistent uploads, CORS, seeding, and verification, see
+[`DEPLOYMENT.md`](DEPLOYMENT.md).
+
 ## Environment variables (`backend/.env`)
 
 | Variable | Description |
 |---|---|
-| `PORT` | Backend port, **5001** |
+| `PORT` | Backend port, **5001** locally; hosted platforms inject their own |
+| `NODE_ENV` | Set to `production` on the host; CORS then accepts only `CLIENT_URL` |
 | `DATABASE_URL` | PostgreSQL URL. Leave unset for SQLite |
-| `JWT_SECRET` | Secret for signing JWTs |
+| `DB_SSL` | `true` for hosted Postgres providers that require TLS |
+| `JWT_SECRET` | Secret for signing JWTs. Never leave unset in production |
+| `JWT_EXPIRES_IN` | Token lifetime, defaults to `7d` |
 | `AT_API_KEY` / `AT_USERNAME` | Africa's Talking, for real SMS. Without them the code is logged to the console |
-| `CLIENT_URL` | Frontend origin, for CORS |
+| `CLIENT_URL` | Frontend origin, for CORS. No trailing slash |
 | `OPENAI_API_KEY` | Optional. Powers the Iris agent and the live world-health research. Without it both fall back to the built-in knowledge base and epidemiological baseline, everything still works |
 | `SQLITE_PATH` | Optional. Points SQLite at a different file; the test suite uses it for a throwaway database |
+| `UPLOAD_DIR` | Upload directory. Point at a persistent volume in production |
+| `MAX_FILE_SIZE` | Upload size limit in bytes, defaults to 10 MB |
 
-The frontend reads `REACT_APP_API_URL` and `REACT_APP_SOCKET_URL` from
-`frontend/.env`.
+The frontend reads `REACT_APP_API_URL`, `REACT_APP_SOCKET_URL`, and
+`REACT_APP_BACKEND_ORIGIN` from `frontend/.env`. See `frontend/.env.example`.
+These are baked into the static bundle at build time, so a fresh build is
+required after changing them.
 
 ---
 

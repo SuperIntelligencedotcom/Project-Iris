@@ -1,7 +1,5 @@
 const express = require('express');
 const router = express.Router();
-const multer = require('multer');
-const path = require('path');
 const { Op } = require('sequelize');
 const {
   User, DoctorProfile, PatientProfile, Availability,
@@ -9,14 +7,9 @@ const {
 } = require('../models');
 const { auth, requireClinician } = require('../middleware/auth');
 const priority = require('../services/priority');
+const { createUpload } = require('../services/upload');
 
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => cb(null, path.join(__dirname, '../uploads')),
-    filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
-  }),
-  limits: { fileSize: 5 * 1024 * 1024 },
-});
+const upload = createUpload({ maxFileSize: 5 * 1024 * 1024 });
 
 // GET /doctors/me, doctor's own profile
 router.get('/me', auth, async (req, res) => {

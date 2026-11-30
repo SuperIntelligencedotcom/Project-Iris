@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
-
-const API = process.env.REACT_APP_API_URL || 'http://localhost:5001/api';
+import { API_URL as API } from '../config';
 
 /**
  * Monitors network quality and returns the current level.

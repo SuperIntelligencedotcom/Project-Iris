@@ -6,11 +6,10 @@ import { Send, PhoneOff, Mic, MicOff, Video, VideoOff, Paperclip, FileText, X, S
 import { useAuth } from '../context/AuthContext';
 import { useConnectionQuality } from '../hooks/useConnectionQuality';
 import { saveMessageOffline, markMessageSynced } from '../services/offline';
+import { SOCKET_URL, assetUrl } from '../config';
 import PrescriptionForm from '../components/PrescriptionForm';
 import ReferralForm from '../components/ReferralForm';
 import ClinicalAssessment from '../components/ClinicalAssessment';
-
-const SOCKET_URL = process.env.REACT_APP_SOCKET_URL || 'http://localhost:5001';
 
 export default function ConsultRoom() {
   const { id } = useParams();
@@ -274,7 +273,7 @@ export default function ConsultRoom() {
             {messages.map((msg, i) => (
               <div key={msg.id || i} style={{ ...s.bubble, ...(msg.senderId === user?.id ? s.myBubble : s.theirBubble) }}>
                 {msg.type === 'file' ? (
-                  <a href={`http://localhost:5001${msg.content}`} target="_blank" rel="noreferrer" style={{ color: 'inherit', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <a href={assetUrl(msg.content)} target="_blank" rel="noreferrer" style={{ color: 'inherit', display: 'flex', alignItems: 'center', gap: 6 }}>
                     <FileText size={14} /> View file
                   </a>
                 ) : (

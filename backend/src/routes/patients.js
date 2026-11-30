@@ -1,21 +1,14 @@
 const express = require('express');
 const router = express.Router();
-const multer = require('multer');
-const path = require('path');
 const {
   User, PatientProfile, Consultation, Prescription, Referral, TestResult,
   Payment, Appointment, Vital, CaregiverLink,
 } = require('../models');
 const { auth, canReadPatient, requirePatient } = require('../middleware/auth');
 const { audit } = require('../services/audit');
+const { createUpload } = require('../services/upload');
 
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => cb(null, path.join(__dirname, '../uploads')),
-    filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
-  }),
-  limits: { fileSize: 10 * 1024 * 1024 },
-});
+const upload = createUpload({ maxFileSize: 10 * 1024 * 1024 });
 
 // GET /patients/me, full profile
 router.get('/me', auth, async (req, res) => {

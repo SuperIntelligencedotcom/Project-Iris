@@ -7,7 +7,7 @@
  */
 const express = require('express');
 const cors = require('cors');
-const path = require('path');
+const { uploadDir } = require('./services/upload');
 
 /** Loopback and private-network origins, allowed outside production. */
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
@@ -37,7 +37,7 @@ function buildApp() {
   // is what it did: .env pins it to :3000, so a build on :4173 was refused.
   app.use(cors({ origin: allowedOrigin, credentials: true }));
   app.use(express.json());
-  app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+  app.use('/uploads', express.static(uploadDir));
 
   app.use('/api/auth',          require('./routes/auth'));
   app.use('/api/patients',      require('./routes/patients'));

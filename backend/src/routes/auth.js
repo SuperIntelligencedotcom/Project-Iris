@@ -1,17 +1,14 @@
 const express = require('express');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
-const multer = require('multer');
-const path = require('path');
 const { User, PatientProfile, DoctorProfile } = require('../models');
+const { jwtSecret } = require('../services/secret');
+const { createUpload } = require('../services/upload');
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, path.join(__dirname, '../uploads')),
-  filename: (req, file, cb) => cb(null, `${Date.now()}-${file.originalname}`),
-});
-const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } });
+const upload = createUpload({ maxFileSize: 5 * 1024 * 1024 });
 
 const DEMO_OTP = '123456';
+const TOKEN_EXPIRY = process.env.JWT_EXPIRES_IN || '7d';
 
 /**
  * Phone numbers are typed by people, so they arrive in many shapes:
@@ -91,7 +88,7 @@ router.post('/verify-otp', async (req, res) => {
 
     await user.update({ otp: null, otpExpiry: null });
 
-    const token = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET || 'dev_secret', { expiresIn: '7d' });
+    const token = jwt.sign({ id: user.id, role: user.role }, jwtSecret, { expiresIn: TOKEN_EXPIRY });
     res.json({
       token,
       user: {
@@ -122,7 +119,7 @@ router.post('/complete-profile', upload.single('credential'), async (req, res) =
     // If medical role, require credential upload
     if (['doctor', 'nurse', 'health_worker'].includes(role)) {
       if (req.file) {
-        updateData.credentialUrl = req.file.path;
+        updateData.credentialUrl = `/uploads/${req.file.filename}`;
         updateData.credentialStatus = 'pending';
       } else if (!user.credentialUrl) {
         return res.status(400).json({ error: 'Medical credential document required' });
@@ -132,7 +129,7 @@ router.post('/complete-profile', upload.single('credential'), async (req, res) =
     }
 
     await user.update(updateData);
-    const token = jwt.sign({ id: user.id, role: updateData.role }, process.env.JWT_SECRET || 'dev_secret', { expiresIn: '7d' });
+    const token = jwt.sign({ id: user.id, role: updateData.role }, jwtSecret, { expiresIn: TOKEN_EXPIRY });
     res.json({
       token,
       user: {

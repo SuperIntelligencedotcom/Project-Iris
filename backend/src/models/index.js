@@ -1,8 +1,15 @@
 const { Sequelize, DataTypes } = require('sequelize');
 require('dotenv').config();
 
+// Some hosted Postgres providers require TLS. Railway's private database URL
+// does not, while public URLs from providers such as Supabase usually do.
+const postgresOptions = { dialect: 'postgres', logging: false };
+if (String(process.env.DB_SSL || '').toLowerCase() === 'true') {
+  postgresOptions.dialectOptions = { ssl: { require: true, rejectUnauthorized: false } };
+}
+
 const sequelize = process.env.DATABASE_URL
-  ? new Sequelize(process.env.DATABASE_URL, { dialect: 'postgres', logging: false })
+  ? new Sequelize(process.env.DATABASE_URL, postgresOptions)
   // SQLITE_PATH lets a test run point at a throwaway file instead of the
   // development database.
   : new Sequelize({ dialect: 'sqlite', storage: process.env.SQLITE_PATH || './telemedicine.db', logging: false });

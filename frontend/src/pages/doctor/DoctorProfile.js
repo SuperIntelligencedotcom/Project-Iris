@@ -5,6 +5,7 @@ import Layout from '../../components/Layout';
 import Card, { SectionHeader, Input, Textarea, PrimaryButton } from '../../components/Card';
 import { useAuth } from '../../context/AuthContext';
 import { useFeedback } from '../../components/Feedback';
+import { assetUrl } from '../../config';
 
 export default function DoctorProfile() {
   const { user, updateUser, API } = useAuth();
@@ -74,7 +75,7 @@ export default function DoctorProfile() {
         <div style={s.photoSection}>
           <div style={s.photoCircle}>
             {user?.profilePhoto ? (
-              <img src={`http://localhost:5001${user.profilePhoto}`} alt="profile" style={s.photoImg} />
+              <img src={assetUrl(user.profilePhoto)} alt="profile" style={s.photoImg} />
             ) : (
               <User size={40} color="#98938d" />
             )}
