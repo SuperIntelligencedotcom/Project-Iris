@@ -2,9 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Mic, MicOff, Video as VideoIcon, VideoOff, PhoneOff, Phone,
-  MessageSquare, Volume2, X, Send, ArrowLeft, Signal,
+  MessageSquare, Volume2, VolumeX, X, Send, ArrowLeft, Signal,
 } from 'lucide-react';
 import { c, grad, radius } from '../../theme';
+import { createSpeaker, voicesReady } from '../../services/voice';
+import { createCallTones } from '../../services/tones';
 
 /**
  * Example call, a self-contained walkthrough of what a real consultation
@@ -57,8 +59,9 @@ function Chooser() {
 
         <h1 style={ch.title}>Example call</h1>
         <p style={ch.sub}>
-          See exactly what an appointment looks like. Nothing is recorded, and
-          your camera and microphone stay off.
+          See exactly what an appointment looks like. The doctor speaks out
+          loud, so turn your sound on. Nothing is recorded, and your camera
+          and microphone stay off.
         </p>
 
         <button className="press" style={ch.option} onClick={() => navigate('/demo/video')}>
@@ -90,12 +93,41 @@ function CallScreen({ mode, onExit }) {
   const [seconds, setSeconds] = useState(0);
   const [micOn, setMicOn]   = useState(true);
   const [camOn, setCamOn]   = useState(isVideo);
-  const [speaker, setSpeaker] = useState(true);
+  const [sound, setSound] = useState(true);
   const [chatOpen, setChatOpen] = useState(false);
   const [transcript, setTranscript] = useState([]);
   const [typed, setTyped] = useState('');
   const [signal, setSignal] = useState('strong');     // strong → weak, to show the fallback
+  // Whether the doctor's voice is coming out of the speaker right now, and
+  // whether this browser can produce one at all.
+  const [speaking, setSpeaking] = useState(false);
+  const [canSpeak, setCanSpeak] = useState(true);
   const chatEndRef = useRef(null);
+  const speakerRef = useRef(null);
+  const tonesRef = useRef(null);
+  const chimed = useRef(false);
+
+  // The other person is scripted, so her voice is the browser's. Without it
+  // this is a silent film with subtitles, which is what it was.
+  useEffect(() => {
+    voicesReady();
+    speakerRef.current = createSpeaker({ lang: 'en', rate: 0.95, pitch: 1.04 });
+    tonesRef.current = createCallTones();
+    return () => {
+      speakerRef.current?.cancel();
+      tonesRef.current?.close();
+    };
+  }, []);
+
+  // A ringing line while it rings, and a short chime the moment it opens.
+  useEffect(() => {
+    const tones = tonesRef.current;
+    if (!tones) return;
+    if (phase !== 'ringing' || !sound) tones.stopRing();
+    if (!sound) return;
+    if (phase === 'ringing') tones.ring();
+    else if (phase === 'connected' && !chimed.current) { chimed.current = true; tones.connected(); }
+  }, [phase, sound]);
 
   // Ring for a moment, then connect, the real thing feels like this.
   useEffect(() => {
@@ -129,6 +161,38 @@ function CallScreen({ mode, onExit }) {
   // Video falls back to voice on a weak signal, exactly as the live room does
   const showVideo = isVideo && camOn && signal === 'strong';
 
+  // Say each of the doctor's lines out loud as it arrives. Only hers: you do
+  // not hear your own voice played back to you on a call.
+  useEffect(() => {
+    if (phase !== 'connected' || !lastSpoken || !sound) return undefined;
+    let dropped = false;
+    setSpeaking(true);
+    speakerRef.current?.speak(lastSpoken.text).then((result) => {
+      if (dropped) return;
+      setSpeaking(false);
+      // No speech synthesis on this browser. Say so rather than leaving
+      // someone turning their volume up at a screen that cannot talk.
+      if (result === 'unsupported') setCanSpeak(false);
+    });
+    return () => {
+      dropped = true;
+      speakerRef.current?.cancel();
+      setSpeaking(false);
+    };
+  }, [lastSpoken?.id, sound, phase]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The portrait pulses with the real voice where there is one, and falls
+  // back to the script's timing where there is not.
+  const voiceActive = phase === 'connected'
+    && (speaking || (!!lastSpoken && seconds - Number(lastSpoken.at) < 4));
+
+  const hangUp = () => {
+    speakerRef.current?.cancel();
+    tonesRef.current?.stopRing();
+    if (sound) tonesRef.current?.ended();
+    setPhase('ended');
+  };
+
   if (phase === 'ended') return <Ended mode={mode} duration={clock} onExit={onExit} />;
 
   return (
@@ -142,7 +206,7 @@ function CallScreen({ mode, onExit }) {
         <div style={cs.remote}>
           <Portrait
             initial={DOCTOR.initial}
-            speaking={phase === 'connected' && lastSpoken && seconds - Number(lastSpoken.at) < 4}
+            speaking={voiceActive}
             large={!showVideo}
             framed={showVideo}
           />
@@ -154,14 +218,17 @@ function CallScreen({ mode, onExit }) {
           </div>
 
           {/* Voice calls show a waveform so you can tell the line is alive */}
-          {!showVideo && phase === 'connected' && (
-            <Waveform active={!!lastSpoken && seconds - Number(lastSpoken.at) < 4} />
-          )}
+          {!showVideo && phase === 'connected' && <Waveform active={voiceActive} />}
         </div>
 
         {/* Live caption of the last thing said, accessible, and clear on a small screen */}
         {phase === 'connected' && lastSpoken && (
           <div key={lastSpoken.id} className="fade-up" style={cs.caption}>{lastSpoken.text}</div>
+        )}
+
+        {/* Said once, and only where it is true */}
+        {phase === 'connected' && lastSpoken && !canSpeak && (
+          <div style={cs.silentNote}>This browser has no voice, so her words appear here instead.</div>
         )}
 
         {/* Your own picture-in-picture */}
@@ -200,12 +267,16 @@ function CallScreen({ mode, onExit }) {
       <div style={cs.controls}>
         <Control label={micOn ? 'Mute' : 'Unmute'} active={micOn} onClick={() => setMicOn((v) => !v)}
                  icon={micOn ? Mic : MicOff} />
-        {isVideo
-          ? <Control label={camOn ? 'Camera' : 'Camera off'} active={camOn} onClick={() => setCamOn((v) => !v)}
-                     icon={camOn ? VideoIcon : VideoOff} />
-          : <Control label="Speaker" active={speaker} onClick={() => setSpeaker((v) => !v)} icon={Volume2} />}
+        {isVideo && (
+          <Control label={camOn ? 'Camera' : 'Camera off'} active={camOn} onClick={() => setCamOn((v) => !v)}
+                   icon={camOn ? VideoIcon : VideoOff} />
+        )}
+        {/* Sound is a real switch on both kinds of call now that there is
+            something to switch off. */}
+        <Control label={sound ? 'Sound' : 'Sound off'} active={sound} onClick={() => setSound((v) => !v)}
+                 icon={sound ? Volume2 : VolumeX} />
         <Control label="Chat" active={chatOpen} onClick={() => setChatOpen((v) => !v)} icon={MessageSquare} />
-        <Control label="End" icon={PhoneOff} end onClick={() => setPhase('ended')} />
+        <Control label="End" icon={PhoneOff} end onClick={hangUp} />
       </div>
 
       {/* ── Chat panel ────────────────────────────────────────────────────── */}
@@ -363,6 +434,7 @@ const cs = {
   remoteName: { color: '#fff', fontSize: 19, fontWeight: 700, marginTop: 18, letterSpacing: '-0.01em' },
   remoteMeta: { color: 'rgba(255,255,255,0.55)', fontSize: 13, marginTop: 4 },
 
+  silentNote: { position: 'absolute', bottom: 0, left: 16, right: 16, maxWidth: 560, margin: '0 auto', color: 'rgba(255,255,255,0.5)', fontSize: 12, textAlign: 'center', paddingBottom: 4 },
   caption: { position: 'absolute', bottom: 22, left: 16, right: 16, maxWidth: 560, margin: '0 auto', background: 'rgba(0,0,0,0.72)', border: '1px solid rgba(255,255,255,0.14)', color: '#fff', fontSize: 15, lineHeight: 1.5, padding: '12px 16px', borderRadius: radius.md, textAlign: 'center', backdropFilter: 'blur(6px)' },
 
   selfView: { position: 'absolute', top: 54, right: 14, width: 92, height: 112, borderRadius: radius.md, background: 'linear-gradient(160deg, #2e2c2a, #000)', border: '1px solid rgba(255,255,255,0.18)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, overflow: 'hidden' },
@@ -376,7 +448,7 @@ const cs = {
 
   notice: { position: 'absolute', top: 54, left: 16, right: 120, maxWidth: 380, background: '#fff', color: '#000', fontSize: 13, lineHeight: 1.5, padding: '11px 14px', borderRadius: radius.sm, fontWeight: 500 },
 
-  controls: { background: 'linear-gradient(0deg, #000 0%, #1a1817 100%)', borderTop: '1px solid #272523', padding: '16px 12px 22px', display: 'flex', justifyContent: 'center', gap: 10, flexShrink: 0 },
+  controls: { background: 'linear-gradient(0deg, #000 0%, #1a1817 100%)', borderTop: '1px solid #272523', padding: '16px 12px 22px', display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 10, flexShrink: 0 },
   ctrl: { background: 'none', border: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, minWidth: 68, padding: 0 },
   ctrlCircle: { width: 54, height: 54, borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' },
   ctrlOff: { background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.25)' },
